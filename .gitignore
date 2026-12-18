@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+kaggle.json
+
+# ML / App caches & logs
+wandb/
+.gradio/
+gradio_cached_examples/
+
+# OS
+.DS_Store
+Thumbs.db
