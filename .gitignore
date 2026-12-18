@@ -24,3 +24,7 @@ gradio_cached_examples/
 # OS
 .DS_Store
 Thumbs.db
+
+# Raw & archived datasets
+data/raw/
+*.zip
