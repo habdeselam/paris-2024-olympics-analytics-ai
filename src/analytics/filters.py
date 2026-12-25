@@ -11,31 +11,34 @@ from src.config import EXTERNAL_DATA_DIR, PROCESSED_PARQUET_DIR
 ALL_MEDAL_TYPES: tuple[str, str, str] = ("Gold Medal", "Silver Medal", "Bronze Medal")
 
 MEDAL_COLORS: dict[str, str] = {
-    "Gold Medal": "#D4AF37",
+    "Gold Medal": "#C59B27",
     "Silver Medal": "#94A3B8",
-    "Bronze Medal": "#B87333",
+    "Bronze Medal": "#A15E2B",
 }
 
 PARIS_PALETTE: dict[str, Any] = {
-    "navy": "#0F172A",
-    "royal_blue": "#1E3A8A",
-    "gold": "#D4AF37",
-    "gold_soft": "#F3E5AB",
-    "teal": "#0D9488",
-    "coral": "#E11D48",
+    "navy": "#1E293B",
+    "royal_blue": "#0F5C6E",
+    "teal": "#0F5C6E",
+    "gold": "#C59B27",
+    "gold_soft": "#F3E8C6",
+    "crimson": "#B91C1C",
+    "coral": "#B91C1C",
+    "amber": "#B45309",
     "slate": "#475569",
     "muted": "#64748B",
-    "surface": "#F8FAFC",
+    "canvas": "#F4F6F9",
+    "surface": "#FFFFFF",
     "border": "#E2E8F0",
     "line_cycle": [
-        "#1E3A8A",
-        "#D4AF37",
-        "#E11D48",
-        "#0D9488",
-        "#7C3AED",
-        "#EA580C",
-        "#0284C7",
-        "#475569",
+        "#0F5C6E",
+        "#B91C1C",
+        "#1E293B",
+        "#C59B27",
+        "#0369A1",
+        "#6D28D9",
+        "#A15E2B",
+        "#64748B",
     ],
 }
 
