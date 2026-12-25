@@ -15,6 +15,11 @@ from src.analytics.filters import (
 )
 
 
+def _plural(count: int, singular: str, plural: str | None = None) -> str:
+    word = singular if count == 1 else (plural or f"{singular}s")
+    return f"{count:,} {word}"
+
+
 def _empty_figure(title: str, message: str = "No data matches the current filters.") -> go.Figure:
     fig = go.Figure()
     fig.add_annotation(
@@ -86,7 +91,7 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         if n_venues == 0 and not res.empty:
             n_venues = int(res["venue_canonical"].dropna().nunique())
     n_teams = int(len(teams))
-    sports_sub = f"{n_venues:,} Venues · {n_teams:,} Active Teams"
+    sports_sub = f"{_plural(n_venues, 'Venue')} · {_plural(n_teams, 'Active Team')}"
 
     # 5. Events
     if af["is_geo_filtered"]:
@@ -94,7 +99,7 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     else:
         n_events = int(len(events))
     finished_sessions = int((sch["status"] == "FINISHED").sum()) if not sch.empty else 0
-    events_sub = f"{finished_sessions:,} Finished Sessions"
+    events_sub = _plural(finished_sessions, "Finished Session")
 
     return [
         {
