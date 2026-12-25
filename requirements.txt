@@ -1,0 +1,12 @@
+pandas
+numpy
+pyarrow
+plotly
+scikit-learn
+xgboost
+lightgbm
+shap
+gradio
+wandb
+python-dotenv
+jupyter
