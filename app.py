@@ -23,7 +23,7 @@ from src.ui.theme import CUSTOM_CSS, build_gradio_theme, build_page_header_html
 
 
 def _reset_and_refresh() -> tuple:
-    defaults = ([], [], [], [], list(ALL_MEDAL_TYPES), "olympic", "tier")
+    defaults = ([], [], [], [], [], list(ALL_MEDAL_TYPES), "olympic", "tier")
     header_html, kpi_html, top_bar_fig, eff_fig, donut_fig, top_sports_fig = (
         build_overview_update(*defaults)
     )
@@ -114,9 +114,10 @@ def build_app() -> gr.Blocks:
 
         # Wire global top slicers & inline chart toggles
         filter_inputs = [
-            filters["continents"],
             filters["countries"],
             filters["sports"],
+            filters["event_formats"],
+            filters["age_groups"],
             filters["genders"],
             filters["medal_types"],
             overview["sort_by"],

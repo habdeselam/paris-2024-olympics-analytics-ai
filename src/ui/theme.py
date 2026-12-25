@@ -282,7 +282,7 @@ html, body {
     display: flex !important;
     flex-direction: row !important;
     align-items: flex-end !important;
-    gap: 8px !important;
+    gap: 6px !important;
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -357,14 +357,14 @@ html, body {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    padding: 2px 8px !important;
+    padding: 2px 6px !important;
     margin: 0 !important;
     height: 27px !important;
     display: inline-flex !important;
     align-items: center !important;
-    gap: 4px !important;
-    font-size: 10.5px !important;
-    font-weight: 600 !important;
+    gap: 3px !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
     color: #334155 !important;
     cursor: pointer !important;
     box-shadow: none !important;

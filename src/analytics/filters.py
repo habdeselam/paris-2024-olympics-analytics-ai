@@ -10,6 +10,18 @@ from src.config import EXTERNAL_DATA_DIR, PROCESSED_PARQUET_DIR
 
 ALL_MEDAL_TYPES: tuple[str, str, str] = ("Gold Medal", "Silver Medal", "Bronze Medal")
 ALL_GENDERS: tuple[str, str, str] = ("Women", "Men", "Mixed / Open")
+ALL_EVENT_FORMATS: tuple[str, str, str] = ("Individual", "Team", "Pairs / Doubles")
+ALL_AGE_GROUPS: tuple[str, str, str, str, str] = ("<20", "20-24", "25-29", "30-34", "35+")
+AGE_BINS: list[int] = [0, 20, 25, 30, 35, 120]
+
+EVENT_TYPE_TO_FORMAT: dict[str, str] = {
+    "ATH": "Individual",
+    "HATH": "Individual",
+    "TEAM": "Team",
+    "HTEAM": "Team",
+    "COUP": "Pairs / Doubles",
+    "HCOUP": "Pairs / Doubles",
+}
 
 MEDAL_COLORS: dict[str, str] = {
     "Gold Medal": "#C59B27",
@@ -76,20 +88,99 @@ COUNTRY_SUMMARY_COLUMNS: list[str] = [
 
 @lru_cache(maxsize=1)
 def load_datasets() -> dict[str, pd.DataFrame]:
-    """Load and cache all processed Paris 2024 Parquet tables and venue coordinates."""
+    """Load and cache all processed Paris 2024 Parquet tables with derived slicer fields."""
     pq = PROCESSED_PARQUET_DIR
     sec = pq / "secondary"
+    athletes = pd.read_parquet(pq / "athletes.parquet")
+    countries = pd.read_parquet(pq / "countries.parquet")
+    medals = pd.read_parquet(pq / "medals.parquet")
+    schedules = pd.read_parquet(pq / "schedules.parquet")
+    results = pd.read_parquet(pq / "results.parquet")
+    events = pd.read_parquet(sec / "events.parquet")
+    teams = pd.read_parquet(sec / "teams.parquet")
+    coaches = pd.read_parquet(sec / "coaches.parquet")
+    torch_route = pd.read_parquet(sec / "torch_route.parquet")
+    venues_coords = pd.read_csv(EXTERNAL_DATA_DIR / "venues_coords.csv")
+
+    # Precompute Age Group on athletes
+    athletes["age_group"] = pd.cut(
+        athletes["age"], bins=AGE_BINS, labels=ALL_AGE_GROUPS, right=False
+    ).astype("string")
+    ath_age_map = dict(zip(athletes["code"].astype(str), athletes["age"]))
+
+    # Precompute Event Format & mean roster age on teams
+    teams["event_format"] = np.where(
+        teams["num_athletes"].fillna(0) == 2, "Pairs / Doubles", "Team"
+    )
+    team_format_map = dict(zip(teams["code"].astype(str), teams["event_format"]))
+    team_mean_age_map: dict[str, float] = {}
+    ath_team_formats: dict[str, set[str]] = {}
+    for row in teams.itertuples(index=False):
+        fmt = str(row.event_format)
+        if pd.notna(row.athletes_codes):
+            ages: list[float] = []
+            for raw_c in str(row.athletes_codes).split(" | "):
+                c = raw_c.strip()
+                if not c:
+                    continue
+                ath_team_formats.setdefault(c, set()).add(fmt)
+                a = ath_age_map.get(c)
+                if a is not None and pd.notna(a):
+                    ages.append(float(a))
+            if ages:
+                team_mean_age_map[str(row.code)] = sum(ages) / len(ages)
+
+    # Precompute Event Format on medals, schedules, and results
+    medals["event_format"] = medals["event_type"].map(EVENT_TYPE_TO_FORMAT).astype("string")
+    schedules["event_format"] = schedules["event_type"].map(EVENT_TYPE_TO_FORMAT).astype("string")
+
+    # Precompute Medal winner age & Age Group (exact for individual, roster mean for team/pairs)
+    medals["winner_age"] = medals["code"].astype(str).map(
+        lambda c: ath_age_map.get(c, team_mean_age_map.get(c, np.nan))
+    )
+    medals["age_group"] = pd.cut(
+        medals["winner_age"], bins=AGE_BINS, labels=ALL_AGE_GROUPS, right=False
+    ).astype("string")
+
+    # Precompute Event Format & Age Group on results
+    res_is_person = results["participant_type"] == "Person"
+    res_codes = results["participant_code"].astype(str)
+    results["event_format"] = np.where(
+        res_is_person,
+        "Individual",
+        res_codes.map(lambda c: team_format_map.get(c, "Team")),
+    )
+    results["participant_age"] = res_codes.map(
+        lambda c: ath_age_map.get(c, team_mean_age_map.get(c, np.nan))
+    )
+    results["age_group"] = pd.cut(
+        results["participant_age"], bins=AGE_BINS, labels=ALL_AGE_GROUPS, right=False
+    ).astype("string")
+
+    # Precompute multi-format pipe string on athletes (e.g., "Individual | Team")
+    person_result_codes = set(res_codes[res_is_person].unique())
+    indiv_medal_codes = set(
+        medals.loc[medals["event_format"] == "Individual", "code"].astype(str).unique()
+    )
+    ath_formats_col: list[str] = []
+    for code, is_team in zip(athletes["code"].astype(str), athletes["is_team_athlete"]):
+        fmts = set(ath_team_formats.get(code, set()))
+        if (not is_team) or (code in person_result_codes) or (code in indiv_medal_codes) or (not fmts):
+            fmts.add("Individual")
+        ath_formats_col.append(" | ".join(f for f in ALL_EVENT_FORMATS if f in fmts))
+    athletes["event_formats"] = pd.Series(ath_formats_col, index=athletes.index, dtype="string")
+
     return {
-        "athletes": pd.read_parquet(pq / "athletes.parquet"),
-        "countries": pd.read_parquet(pq / "countries.parquet"),
-        "medals": pd.read_parquet(pq / "medals.parquet"),
-        "schedules": pd.read_parquet(pq / "schedules.parquet"),
-        "results": pd.read_parquet(pq / "results.parquet"),
-        "events": pd.read_parquet(sec / "events.parquet"),
-        "teams": pd.read_parquet(sec / "teams.parquet"),
-        "coaches": pd.read_parquet(sec / "coaches.parquet"),
-        "torch_route": pd.read_parquet(sec / "torch_route.parquet"),
-        "venues_coords": pd.read_csv(EXTERNAL_DATA_DIR / "venues_coords.csv"),
+        "athletes": athletes,
+        "countries": countries,
+        "medals": medals,
+        "schedules": schedules,
+        "results": results,
+        "events": events,
+        "teams": teams,
+        "coaches": coaches,
+        "torch_route": torch_route,
+        "venues_coords": venues_coords,
     }
 
 
@@ -130,6 +221,8 @@ def get_filter_options(datasets: dict[str, pd.DataFrame]) -> dict[str, Any]:
         "country_codes": [str(c) for c in countries_df["country_code"].tolist()],
         "continents": continents,
         "sports": sports,
+        "event_formats": list(ALL_EVENT_FORMATS),
+        "age_groups": list(ALL_AGE_GROUPS),
         "genders": list(ALL_GENDERS),
         "medal_types": list(ALL_MEDAL_TYPES),
     }
@@ -237,11 +330,13 @@ def apply_global_filters(
     medal_types: list[str] | None = None,
     continents: list[str] | None = None,
     genders: list[str] | None = None,
+    event_formats: list[str] | None = None,
+    age_groups: list[str] | None = None,
 ) -> dict[str, Any]:
     """Apply consistent global filters across all dashboard tables.
 
     Semantics:
-    - None or empty list for countries/sports/continents/genders means "All".
+    - None or empty list for countries/sports/continents/genders/event_formats/age_groups means "All".
     - medal_types=None means all 3 medal types; medal_types=[] means 0 medals.
     - Filtering medal_types restricts medals & medal counts without dropping
       non-medallists from athletes (preserving true Total Athletes denominators).
@@ -251,6 +346,12 @@ def apply_global_filters(
     selected_continents = {str(c).strip() for c in (continents or []) if str(c).strip()}
     selected_sports = {str(s).strip() for s in (sports or []) if str(s).strip()}
     selected_genders = {str(g).strip() for g in (genders or []) if str(g).strip() in ALL_GENDERS}
+    selected_formats = {
+        str(f).strip() for f in (event_formats or []) if str(f).strip() in ALL_EVENT_FORMATS
+    }
+    selected_ages = {
+        str(a).strip() for a in (age_groups or []) if str(a).strip() in ALL_AGE_GROUPS
+    }
     active_medals = (
         list(ALL_MEDAL_TYPES)
         if medal_types is None
@@ -258,6 +359,8 @@ def apply_global_filters(
     )
     medal_filter_is_partial = set(active_medals) != set(ALL_MEDAL_TYPES)
     gender_filtered = bool(selected_genders) and (selected_genders != set(ALL_GENDERS))
+    format_filtered = bool(selected_formats) and (selected_formats != set(ALL_EVENT_FORMATS))
+    age_filtered = bool(selected_ages) and (selected_ages != set(ALL_AGE_GROUPS))
 
     # Map UI gender choices -> gender_label values on medals/schedules/results
     gender_labels: set[str] | None = None
@@ -291,6 +394,10 @@ def apply_global_filters(
         res = res[res["discipline_name"].isin(selected_sports)]
     if gender_labels is not None:
         res = res[res["gender_label"].isin(gender_labels)]
+    if format_filtered:
+        res = res[res["event_format"].isin(selected_formats)]
+    if age_filtered:
+        res = res[res["age_group"].isin(selected_ages)]
     res = res.copy()
 
     # Athletes
@@ -299,6 +406,10 @@ def apply_global_filters(
         ath = ath[ath["country_code"].isin(noc_set)]
     if selected_sports:
         ath = ath[_matches_any_pipe_token(ath["disciplines"], selected_sports)]
+    if format_filtered:
+        ath = ath[_matches_any_pipe_token(ath["event_formats"], selected_formats)]
+    if age_filtered:
+        ath = ath[ath["age_group"].isin(selected_ages)]
     if gender_filtered:
         ath_genders: set[str] = set()
         if "Women" in selected_genders:
@@ -308,9 +419,10 @@ def apply_global_filters(
         if ath_genders:
             ath = ath[ath["gender"].isin(ath_genders)]
         else:
-            # Only "Mixed / Open" selected: keep athletes listed in mixed events or results
             mixed_codes = set(res["participant_code"].dropna().astype(str).unique())
-            ev_mixed = ath["events"].fillna("").str.contains(r"\bMixed\b|\bOpen\b", case=False, regex=True)
+            ev_mixed = ath["events"].fillna("").str.contains(
+                r"\bMixed\b|\bOpen\b", case=False, regex=True
+            )
             ath = ath[ath["code"].astype(str).isin(mixed_codes) | ev_mixed]
     ath = ath.copy()
 
@@ -322,6 +434,10 @@ def apply_global_filters(
         med = med[med["discipline"].isin(selected_sports)]
     if gender_labels is not None:
         med = med[med["gender_label"].isin(gender_labels)]
+    if format_filtered:
+        med = med[med["event_format"].isin(selected_formats)]
+    if age_filtered:
+        med = med[med["age_group"].isin(selected_ages)]
     med = med[med["medal_type"].isin(active_medals)].copy()
 
     # Teams
@@ -330,6 +446,8 @@ def apply_global_filters(
         teams = teams[teams["country_code"].isin(noc_set)]
     if selected_sports:
         teams = teams[teams["discipline"].isin(selected_sports)]
+    if format_filtered:
+        teams = teams[teams["event_format"].isin(selected_formats)]
     if gender_filtered and "Mixed / Open" not in selected_genders:
         team_g: set[str] = set()
         if "Women" in selected_genders:
@@ -346,12 +464,34 @@ def apply_global_filters(
     if selected_sports:
         active_disciplines = active_disciplines & selected_sports
 
+    # Schedules (unfiltered keeps Opening/Closing Ceremonies; filtered scopes to active sports/genders/formats)
+    sch = datasets["schedules"]
+    if selected_sports:
+        sch = sch[(~sch["is_ceremony"]) & sch["discipline"].isin(selected_sports)]
+    elif geo_filtered or format_filtered or age_filtered:
+        sch = sch[(~sch["is_ceremony"]) & sch["discipline"].isin(active_disciplines)]
+    if gender_labels is not None:
+        sch = sch[(~sch["is_ceremony"]) & sch["gender_label"].isin(gender_labels)]
+    if format_filtered:
+        sch = sch[(~sch["is_ceremony"]) & sch["event_format"].isin(selected_formats)]
+    sch = sch.copy()
+
     # Events
     events = datasets["events"]
     if selected_sports:
         events = events[events["sport"].isin(selected_sports)]
-    elif geo_filtered:
+    elif geo_filtered or age_filtered:
         events = events[events["sport"].isin(active_disciplines)]
+    if format_filtered:
+        valid_pairs = set(
+            zip(sch["discipline"].astype(str), sch["event"].astype(str))
+        ) | set(zip(med["discipline"].astype(str), med["event"].astype(str)))
+        events = events[
+            [
+                (str(sp), str(ev)) in valid_pairs
+                for sp, ev in zip(events["sport"], events["event"])
+            ]
+        ]
     if gender_filtered:
         ev_text = events["event"].fillna("")
         ev_mask = pd.Series(False, index=events.index)
@@ -361,22 +501,10 @@ def apply_global_filters(
             ev_mask = ev_mask | ev_text.str.contains(r"\bMen(?:'s|\b)", case=False, regex=True)
         if "Mixed / Open" in selected_genders:
             ev_mask = ev_mask | ev_text.str.contains(r"\bMixed\b|\bOpen\b", case=False, regex=True)
-        # Include gender-neutral/open events (e.g., Equestrian Individual/Team) under Mixed / Open
-        if "Mixed / Open" in selected_genders:
             has_mw = ev_text.str.contains(r"\bWomen|\bMen(?:'s|\b)", case=False, regex=True)
             ev_mask = ev_mask | (~has_mw)
         events = events[ev_mask]
     events = events.copy()
-
-    # Schedules (unfiltered keeps Opening/Closing Ceremonies; filtered scopes to active sports/genders)
-    sch = datasets["schedules"]
-    if selected_sports:
-        sch = sch[(~sch["is_ceremony"]) & sch["discipline"].isin(selected_sports)]
-    elif geo_filtered:
-        sch = sch[(~sch["is_ceremony"]) & sch["discipline"].isin(active_disciplines)]
-    if gender_labels is not None:
-        sch = sch[(~sch["is_ceremony"]) & sch["gender_label"].isin(gender_labels)]
-    sch = sch.copy()
 
     # Filtered countries summary
     countries_summary = _build_countries_summary(countries_meta, ath, med)
@@ -400,15 +528,21 @@ def apply_global_filters(
             "countries": sorted(selected_countries),
             "continents": sorted(selected_continents),
             "sports": sorted(selected_sports),
+            "event_formats": sorted(selected_formats),
+            "age_groups": [a for a in ALL_AGE_GROUPS if a in selected_ages],
             "genders": sorted(selected_genders),
             "medal_types": active_medals,
             "is_geo_filtered": geo_filtered,
             "is_sport_filtered": bool(selected_sports),
+            "is_format_filtered": format_filtered,
+            "is_age_filtered": age_filtered,
             "is_gender_filtered": gender_filtered,
             "is_medal_filtered": medal_filter_is_partial,
             "is_unfiltered": (
                 (not geo_filtered)
                 and (not selected_sports)
+                and (not format_filtered)
+                and (not age_filtered)
                 and (not gender_filtered)
                 and (not medal_filter_is_partial)
             ),
@@ -429,6 +563,10 @@ def format_filter_badge(active_filters: dict[str, Any]) -> str:
     if active_filters.get("sports"):
         sps = active_filters["sports"]
         parts.append(", ".join(sps[:2]) + (f" +{len(sps)-2}" if len(sps) > 2 else ""))
+    if active_filters.get("is_format_filtered") and active_filters.get("event_formats"):
+        parts.append(", ".join(active_filters["event_formats"]))
+    if active_filters.get("is_age_filtered") and active_filters.get("age_groups"):
+        parts.append("Age " + ", ".join(active_filters["age_groups"]))
     if active_filters.get("is_gender_filtered") and active_filters.get("genders"):
         parts.append(", ".join(active_filters["genders"]))
     if active_filters.get("is_medal_filtered"):

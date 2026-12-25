@@ -162,9 +162,10 @@ def make_page_switch_fn(target_page_id: str) -> Callable[[], tuple[Any, ...]]:
 
 
 def build_overview_update(
-    continents: list[str] | None,
     countries: list[str] | None,
     sports: list[str] | None,
+    event_formats: list[str] | None,
+    age_groups: list[str] | None,
     genders: list[str] | None,
     medal_types: list[str] | None,
     sort_by: str,
@@ -176,9 +177,10 @@ def build_overview_update(
         datasets,
         countries=countries or [],
         sports=sports or [],
+        event_formats=event_formats or [],
+        age_groups=age_groups or [],
         genders=genders or [],
         medal_types=[] if medal_types is None else medal_types,
-        continents=continents or [],
     )
     scope_label = format_filter_badge(filtered["active_filters"])
     header_html = build_page_header_html("Executive Overview", scope_label)
@@ -193,23 +195,13 @@ def build_overview_update(
 
 
 def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
-    """Dedicated full-width 5-slicer row sitting directly below the flush-top title."""
+    """Compact full-width 6-slicer row sitting directly below the flush-top title."""
     medal_choices = [
-        ("Gold", "Gold Medal"),
-        ("Silver", "Silver Medal"),
-        ("Bronze", "Bronze Medal"),
+        ("G", "Gold Medal"),
+        ("S", "Silver Medal"),
+        ("B", "Bronze Medal"),
     ]
     with gr.Row(elem_classes=["slicers-row"]):
-        continents = gr.Dropdown(
-            choices=filter_options["continents"],
-            value=[],
-            multiselect=True,
-            label="Continent",
-            container=True,
-            elem_classes=["slicer-dd"],
-            scale=2,
-            min_width=130,
-        )
         countries = gr.Dropdown(
             choices=filter_options["countries"],
             value=[],
@@ -217,18 +209,38 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             label="Country (NOC)",
             container=True,
             elem_classes=["slicer-dd"],
-            scale=3,
-            min_width=160,
+            scale=2,
+            min_width=130,
         )
         sports = gr.Dropdown(
             choices=filter_options["sports"],
             value=[],
             multiselect=True,
-            label="Sport / Discipline",
+            label="Sport",
             container=True,
             elem_classes=["slicer-dd"],
             scale=2,
-            min_width=150,
+            min_width=120,
+        )
+        event_formats = gr.Dropdown(
+            choices=filter_options["event_formats"],
+            value=[],
+            multiselect=True,
+            label="Event Format",
+            container=True,
+            elem_classes=["slicer-dd"],
+            scale=2,
+            min_width=120,
+        )
+        age_groups = gr.Dropdown(
+            choices=filter_options["age_groups"],
+            value=[],
+            multiselect=True,
+            label="Age Group",
+            container=True,
+            elem_classes=["slicer-dd"],
+            scale=1,
+            min_width=105,
         )
         genders = gr.Dropdown(
             choices=filter_options["genders"],
@@ -237,8 +249,8 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             label="Gender",
             container=True,
             elem_classes=["slicer-dd"],
-            scale=2,
-            min_width=130,
+            scale=1,
+            min_width=105,
         )
         medal_types = gr.CheckboxGroup(
             choices=medal_choices,
@@ -247,12 +259,13 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             container=True,
             elem_classes=["medal-slicer"],
             scale=0,
-            min_width=215,
+            min_width=140,
         )
     return {
-        "continents": continents,
         "countries": countries,
         "sports": sports,
+        "event_formats": event_formats,
+        "age_groups": age_groups,
         "genders": genders,
         "medal_types": medal_types,
     }
