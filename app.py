@@ -15,7 +15,7 @@ from src.ui.tabs import (
     build_overview_tab,
     build_overview_update,
     build_placeholder_page,
-    build_top_slicers,
+    build_slicers_bar,
     build_vertical_navbar,
     make_page_switch_fn,
 )
@@ -23,18 +23,18 @@ from src.ui.theme import CUSTOM_CSS, build_gradio_theme, build_page_header_html
 
 
 def _reset_and_refresh() -> tuple:
-    defaults = ([], [], [], list(ALL_MEDAL_TYPES), "olympic")
-    kpi_html, summary_html, cumulative_fig, top_bar_fig, donut_fig, footer_html = (
+    defaults = ([], [], [], [], list(ALL_MEDAL_TYPES), "olympic", "tier")
+    header_html, kpi_html, top_bar_fig, eff_fig, donut_fig, top_sports_fig = (
         build_overview_update(*defaults)
     )
     return (
         *defaults,
+        header_html,
         kpi_html,
-        summary_html,
-        cumulative_fig,
         top_bar_fig,
+        eff_fig,
         donut_fig,
-        footer_html,
+        top_sports_fig,
     )
 
 
@@ -52,26 +52,36 @@ def build_app() -> gr.Blocks:
     ) as app:
         with gr.Row(elem_classes=["app-shell"]):
             # Slim fixed left vertical rail (Analytics + Machine Learning)
-            with gr.Column(scale=0, min_width=196, elem_classes=["side-nav"]):
+            with gr.Column(scale=0, min_width=180, elem_classes=["side-nav"]):
                 nav_buttons = build_vertical_navbar()
 
-            # Fluid right executive canvas (zero scroll on desktop)
+            # Fluid right executive canvas (flush top, zero scroll, zero overlap)
             with gr.Column(scale=1, elem_classes=["main-workspace"]):
-                with gr.Row(elem_classes=["top-bar"]):
+                # Row 1: Flush-top Title + Scope Pill + Reset Filters button
+                with gr.Row(elem_classes=["title-row"]):
                     page_header = gr.HTML(
                         value=build_page_header_html(
-                            default_page["section"],
-                            default_page["title"],
-                            default_page["subtitle"],
+                            default_page["title"], "All Paris 2024"
                         )
                     )
-                    with gr.Column(
+                    reset_btn = gr.Button(
+                        "Reset Filters",
+                        variant="secondary",
+                        size="sm",
                         visible=bool(default_page["show_filters"]),
+                        elem_classes=["reset-slicer-btn"],
                         scale=0,
-                        min_width=0,
-                    ) as filter_wrapper:
-                        filters = build_top_slicers(filter_options)
+                        min_width=92,
+                    )
 
+                # Row 2: Dedicated full-width 5-slicer bar
+                with gr.Column(
+                    visible=bool(default_page["show_filters"]),
+                    elem_classes=["slicers-row-wrap"],
+                ) as filter_wrapper:
+                    filters = build_slicers_bar(filter_options)
+
+                # Rows 3-5: Page containers
                 page_containers: list[gr.Column] = []
                 overview: dict = {}
                 for page in NAV_PAGES:
@@ -87,7 +97,13 @@ def build_app() -> gr.Blocks:
 
         # Wire left sidebar page switching
         ordered_nav_btns = [nav_buttons[p["id"]] for p in NAV_PAGES]
-        nav_outputs = [page_header, filter_wrapper, *page_containers, *ordered_nav_btns]
+        nav_outputs = [
+            page_header,
+            filter_wrapper,
+            reset_btn,
+            *page_containers,
+            *ordered_nav_btns,
+        ]
         for page in NAV_PAGES:
             pid = page["id"]
             nav_buttons[pid].click(
@@ -96,21 +112,23 @@ def build_app() -> gr.Blocks:
                 outputs=nav_outputs,
             )
 
-        # Wire global top slicers & inline standings sort toggle
+        # Wire global top slicers & inline chart toggles
         filter_inputs = [
             filters["continents"],
             filters["countries"],
             filters["sports"],
+            filters["genders"],
             filters["medal_types"],
             overview["sort_by"],
+            overview["donut_mode"],
         ]
         overview_outputs = [
+            page_header,
             overview["kpi_html"],
-            overview["summary_html"],
-            overview["cumulative_plot"],
             overview["top_bar_plot"],
+            overview["efficiency_plot"],
             overview["donut_plot"],
-            overview["footer_html"],
+            overview["top_sports_plot"],
         ]
 
         for component in filter_inputs:
@@ -120,7 +138,7 @@ def build_app() -> gr.Blocks:
                 outputs=overview_outputs,
             )
 
-        filters["reset_btn"].click(
+        reset_btn.click(
             fn=_reset_and_refresh,
             inputs=[],
             outputs=[*filter_inputs, *overview_outputs],

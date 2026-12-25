@@ -9,11 +9,22 @@ import pandas as pd
 from src.config import EXTERNAL_DATA_DIR, PROCESSED_PARQUET_DIR
 
 ALL_MEDAL_TYPES: tuple[str, str, str] = ("Gold Medal", "Silver Medal", "Bronze Medal")
+ALL_GENDERS: tuple[str, str, str] = ("Women", "Men", "Mixed / Open")
 
 MEDAL_COLORS: dict[str, str] = {
     "Gold Medal": "#C59B27",
     "Silver Medal": "#94A3B8",
     "Bronze Medal": "#A15E2B",
+}
+
+CONTINENT_COLORS: dict[str, str] = {
+    "Europe": "#0F5C6E",
+    "Asia": "#B91C1C",
+    "North America": "#1E293B",
+    "Oceania": "#C59B27",
+    "Africa": "#0369A1",
+    "South America": "#A15E2B",
+    "Neutral / Special": "#94A3B8",
 }
 
 PARIS_PALETTE: dict[str, Any] = {
@@ -119,6 +130,7 @@ def get_filter_options(datasets: dict[str, pd.DataFrame]) -> dict[str, Any]:
         "country_codes": [str(c) for c in countries_df["country_code"].tolist()],
         "continents": continents,
         "sports": sports,
+        "genders": list(ALL_GENDERS),
         "medal_types": list(ALL_MEDAL_TYPES),
     }
 
@@ -224,11 +236,12 @@ def apply_global_filters(
     sports: list[str] | None = None,
     medal_types: list[str] | None = None,
     continents: list[str] | None = None,
+    genders: list[str] | None = None,
 ) -> dict[str, Any]:
     """Apply consistent global filters across all dashboard tables.
 
     Semantics:
-    - None or empty list for countries/sports/continents means "All".
+    - None or empty list for countries/sports/continents/genders means "All".
     - medal_types=None means all 3 medal types; medal_types=[] means 0 medals.
     - Filtering medal_types restricts medals & medal counts without dropping
       non-medallists from athletes (preserving true Total Athletes denominators).
@@ -237,12 +250,25 @@ def apply_global_filters(
     selected_countries = {str(c).strip() for c in (countries or []) if str(c).strip()}
     selected_continents = {str(c).strip() for c in (continents or []) if str(c).strip()}
     selected_sports = {str(s).strip() for s in (sports or []) if str(s).strip()}
+    selected_genders = {str(g).strip() for g in (genders or []) if str(g).strip() in ALL_GENDERS}
     active_medals = (
         list(ALL_MEDAL_TYPES)
         if medal_types is None
         else [m for m in medal_types if m in ALL_MEDAL_TYPES]
     )
     medal_filter_is_partial = set(active_medals) != set(ALL_MEDAL_TYPES)
+    gender_filtered = bool(selected_genders) and (selected_genders != set(ALL_GENDERS))
+
+    # Map UI gender choices -> gender_label values on medals/schedules/results
+    gender_labels: set[str] | None = None
+    if gender_filtered:
+        gender_labels = set()
+        if "Women" in selected_genders:
+            gender_labels.add("Women")
+        if "Men" in selected_genders:
+            gender_labels.add("Men")
+        if "Mixed / Open" in selected_genders:
+            gender_labels.update({"Mixed", "Open"})
 
     # Resolve NOC filter by intersecting continent and country selections when both are set
     geo_filtered = bool(selected_countries or selected_continents)
@@ -257,12 +283,35 @@ def apply_global_filters(
     if selected_countries:
         noc_set = selected_countries if noc_set is None else (noc_set & selected_countries)
 
+    # Results (filter first so Mixed/Open athlete matching stays accurate)
+    res = datasets["results"]
+    if noc_set is not None:
+        res = res[res["participant_country_code"].isin(noc_set)]
+    if selected_sports:
+        res = res[res["discipline_name"].isin(selected_sports)]
+    if gender_labels is not None:
+        res = res[res["gender_label"].isin(gender_labels)]
+    res = res.copy()
+
     # Athletes
     ath = datasets["athletes"]
     if noc_set is not None:
         ath = ath[ath["country_code"].isin(noc_set)]
     if selected_sports:
         ath = ath[_matches_any_pipe_token(ath["disciplines"], selected_sports)]
+    if gender_filtered:
+        ath_genders: set[str] = set()
+        if "Women" in selected_genders:
+            ath_genders.add("Female")
+        if "Men" in selected_genders:
+            ath_genders.add("Male")
+        if ath_genders:
+            ath = ath[ath["gender"].isin(ath_genders)]
+        else:
+            # Only "Mixed / Open" selected: keep athletes listed in mixed events or results
+            mixed_codes = set(res["participant_code"].dropna().astype(str).unique())
+            ev_mixed = ath["events"].fillna("").str.contains(r"\bMixed\b|\bOpen\b", case=False, regex=True)
+            ath = ath[ath["code"].astype(str).isin(mixed_codes) | ev_mixed]
     ath = ath.copy()
 
     # Medals
@@ -271,15 +320,9 @@ def apply_global_filters(
         med = med[med["country_code"].isin(noc_set)]
     if selected_sports:
         med = med[med["discipline"].isin(selected_sports)]
+    if gender_labels is not None:
+        med = med[med["gender_label"].isin(gender_labels)]
     med = med[med["medal_type"].isin(active_medals)].copy()
-
-    # Results
-    res = datasets["results"]
-    if noc_set is not None:
-        res = res[res["participant_country_code"].isin(noc_set)]
-    if selected_sports:
-        res = res[res["discipline_name"].isin(selected_sports)]
-    res = res.copy()
 
     # Teams
     teams = datasets["teams"]
@@ -287,6 +330,15 @@ def apply_global_filters(
         teams = teams[teams["country_code"].isin(noc_set)]
     if selected_sports:
         teams = teams[teams["discipline"].isin(selected_sports)]
+    if gender_filtered and "Mixed / Open" not in selected_genders:
+        team_g: set[str] = set()
+        if "Women" in selected_genders:
+            team_g.add("W")
+        if "Men" in selected_genders:
+            team_g.add("M")
+        teams = teams[teams["team_gender"].isin(team_g)]
+    elif gender_filtered and selected_genders == {"Mixed / Open"}:
+        teams = teams[teams["team_gender"].isin(["X", "O"])]
     teams = teams.copy()
 
     # Active disciplines for schedule/events scoping
@@ -300,14 +352,30 @@ def apply_global_filters(
         events = events[events["sport"].isin(selected_sports)]
     elif geo_filtered:
         events = events[events["sport"].isin(active_disciplines)]
+    if gender_filtered:
+        ev_text = events["event"].fillna("")
+        ev_mask = pd.Series(False, index=events.index)
+        if "Women" in selected_genders:
+            ev_mask = ev_mask | ev_text.str.contains(r"\bWomen", case=False, regex=True)
+        if "Men" in selected_genders:
+            ev_mask = ev_mask | ev_text.str.contains(r"\bMen(?:'s|\b)", case=False, regex=True)
+        if "Mixed / Open" in selected_genders:
+            ev_mask = ev_mask | ev_text.str.contains(r"\bMixed\b|\bOpen\b", case=False, regex=True)
+        # Include gender-neutral/open events (e.g., Equestrian Individual/Team) under Mixed / Open
+        if "Mixed / Open" in selected_genders:
+            has_mw = ev_text.str.contains(r"\bWomen|\bMen(?:'s|\b)", case=False, regex=True)
+            ev_mask = ev_mask | (~has_mw)
+        events = events[ev_mask]
     events = events.copy()
 
-    # Schedules (unfiltered keeps Opening/Closing Ceremonies; filtered scopes to active sports)
+    # Schedules (unfiltered keeps Opening/Closing Ceremonies; filtered scopes to active sports/genders)
     sch = datasets["schedules"]
     if selected_sports:
         sch = sch[(~sch["is_ceremony"]) & sch["discipline"].isin(selected_sports)]
     elif geo_filtered:
         sch = sch[(~sch["is_ceremony"]) & sch["discipline"].isin(active_disciplines)]
+    if gender_labels is not None:
+        sch = sch[(~sch["is_ceremony"]) & sch["gender_label"].isin(gender_labels)]
     sch = sch.copy()
 
     # Filtered countries summary
@@ -332,28 +400,37 @@ def apply_global_filters(
             "countries": sorted(selected_countries),
             "continents": sorted(selected_continents),
             "sports": sorted(selected_sports),
+            "genders": sorted(selected_genders),
             "medal_types": active_medals,
             "is_geo_filtered": geo_filtered,
             "is_sport_filtered": bool(selected_sports),
+            "is_gender_filtered": gender_filtered,
             "is_medal_filtered": medal_filter_is_partial,
-            "is_unfiltered": (not geo_filtered) and (not selected_sports) and (not medal_filter_is_partial),
+            "is_unfiltered": (
+                (not geo_filtered)
+                and (not selected_sports)
+                and (not gender_filtered)
+                and (not medal_filter_is_partial)
+            ),
         },
         "active_disciplines": sorted(active_disciplines),
     }
 
 
 def format_filter_badge(active_filters: dict[str, Any]) -> str:
-    """Short human-readable summary of active filters for chart subtitles."""
+    """Short human-readable summary of active filters for scope pill."""
     parts: list[str] = []
     if active_filters.get("continents"):
         conts = active_filters["continents"]
-        parts.append(", ".join(conts[:3]) + (f" +{len(conts)-3}" if len(conts) > 3 else ""))
+        parts.append(", ".join(conts[:2]) + (f" +{len(conts)-2}" if len(conts) > 2 else ""))
     if active_filters.get("countries"):
         ctry = active_filters["countries"]
-        parts.append(", ".join(ctry[:4]) + (f" +{len(ctry)-4}" if len(ctry) > 4 else ""))
+        parts.append(", ".join(ctry[:3]) + (f" +{len(ctry)-3}" if len(ctry) > 3 else ""))
     if active_filters.get("sports"):
         sps = active_filters["sports"]
-        parts.append(", ".join(sps[:3]) + (f" +{len(sps)-3}" if len(sps) > 3 else ""))
+        parts.append(", ".join(sps[:2]) + (f" +{len(sps)-2}" if len(sps) > 2 else ""))
+    if active_filters.get("is_gender_filtered") and active_filters.get("genders"):
+        parts.append(", ".join(active_filters["genders"]))
     if active_filters.get("is_medal_filtered"):
         meds = [m.replace(" Medal", "") for m in active_filters["medal_types"]]
         parts.append(", ".join(meds) if meds else "No Medals")

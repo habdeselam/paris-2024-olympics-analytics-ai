@@ -1,4 +1,4 @@
-"""Modular Power BI–style left rail navigation, compact top slicers, and Overview page."""
+"""Modular Power BI–style left rail, full-width slicers, and Bento Overview page."""
 
 from typing import Any, Callable
 
@@ -7,15 +7,15 @@ import plotly.graph_objects as go
 
 from src.analytics.filters import (
     apply_global_filters,
+    format_filter_badge,
     load_datasets,
 )
 from src.analytics.overview import (
     compute_overview_kpis,
+    plot_delegation_efficiency,
     plot_medal_distribution_donut,
-    plot_medals_by_day_cumulative,
     plot_top_countries_medals,
-    render_executive_summary_html,
-    render_footer_html,
+    plot_top_sports_medals,
     render_kpi_cards_html,
 )
 from src.ui.theme import (
@@ -31,7 +31,6 @@ NAV_PAGES: list[dict[str, Any]] = [
         "section": "Analytics",
         "label": "Executive Overview",
         "title": "Executive Overview",
-        "subtitle": "5 core KPIs, cumulative medal pace, standings, and evidence-led findings",
         "show_filters": True,
         "status_note": "Live",
         "bullets": [],
@@ -41,7 +40,6 @@ NAV_PAGES: list[dict[str, Any]] = [
         "section": "Analytics",
         "label": "Global & Continental",
         "title": "Global & Continental",
-        "subtitle": "World choropleth, Continent → Country → Sport hierarchy, and talent migration",
         "show_filters": True,
         "status_note": "Step 2 — src/analytics/geography.py",
         "bullets": [
@@ -55,7 +53,6 @@ NAV_PAGES: list[dict[str, Any]] = [
         "section": "Analytics",
         "label": "Athletes & Profiles",
         "title": "Athletes & Profiles",
-        "subtitle": "Searchable athlete profile cards, age distributions, and gender parity",
         "show_filters": True,
         "status_note": "Step 2 — src/analytics/athletes.py",
         "bullets": [
@@ -69,7 +66,6 @@ NAV_PAGES: list[dict[str, Any]] = [
         "section": "Analytics",
         "label": "Arena & Schedule",
         "title": "Arena & Schedule",
-        "subtitle": "Interactive competition timelines, 35 geocoded venues map, and torch relay",
         "show_filters": True,
         "status_note": "Step 2 — src/analytics/schedule.py",
         "bullets": [
@@ -83,7 +79,6 @@ NAV_PAGES: list[dict[str, Any]] = [
         "section": "Machine Learning",
         "label": "AI Predictor & SHAP",
         "title": "AI Predictor & SHAP",
-        "subtitle": "Interactive real-time predictions, confidence scores, and SHAP explainability",
         "show_filters": False,
         "status_note": "Steps 3 & 4 — src/ml/*",
         "bullets": [
@@ -97,7 +92,6 @@ NAV_PAGES: list[dict[str, Any]] = [
         "section": "Machine Learning",
         "label": "W&B MLOps & Monitor",
         "title": "W&B MLOps & Monitor",
-        "subtitle": "Model registry lineage, experiment metrics, live query logs, and drift",
         "show_filters": False,
         "status_note": "Steps 3 & 4 — src/mlops/monitoring.py",
         "bullets": [
@@ -113,7 +107,7 @@ DEFAULT_PAGE_ID = "analytics_overview"
 
 
 def build_vertical_navbar() -> dict[str, gr.Button]:
-    """Always-visible flat Power BI–style left rail with Analytics & Machine Learning sections."""
+    """Always-visible flat left rail with Analytics & Machine Learning sections."""
     gr.HTML(value=build_sidebar_brand_html())
     buttons: dict[str, gr.Button] = {}
 
@@ -145,16 +139,16 @@ def build_vertical_navbar() -> dict[str, gr.Button]:
 
 
 def make_page_switch_fn(target_page_id: str) -> Callable[[], tuple[Any, ...]]:
-    """Create a callback switching header, slicer visibility, active page, and nav highlight."""
+    """Create callback switching flush-top title, slicer row visibility, page, and nav state."""
     if target_page_id not in NAV_PAGES_BY_ID:
         raise KeyError(f"Unknown navigation page id: {target_page_id}")
     target = NAV_PAGES_BY_ID[target_page_id]
 
     def _switch() -> tuple[Any, ...]:
-        header_html = build_page_header_html(
-            target["section"], target["title"], target["subtitle"]
-        )
+        scope = "All Paris 2024" if target["show_filters"] else ""
+        header_html = build_page_header_html(target["title"], scope)
         filter_vis = gr.update(visible=bool(target["show_filters"]))
+        reset_vis = gr.update(visible=bool(target["show_filters"]))
         page_updates = [
             gr.update(visible=(p["id"] == target_page_id)) for p in NAV_PAGES
         ]
@@ -162,7 +156,7 @@ def make_page_switch_fn(target_page_id: str) -> Callable[[], tuple[Any, ...]]:
             gr.update(variant=("primary" if p["id"] == target_page_id else "secondary"))
             for p in NAV_PAGES
         ]
-        return (header_html, filter_vis, *page_updates, *btn_updates)
+        return (header_html, filter_vis, reset_vis, *page_updates, *btn_updates)
 
     return _switch
 
@@ -171,37 +165,41 @@ def build_overview_update(
     continents: list[str] | None,
     countries: list[str] | None,
     sports: list[str] | None,
+    genders: list[str] | None,
     medal_types: list[str] | None,
     sort_by: str,
-) -> tuple[str, str, go.Figure, go.Figure, go.Figure, str]:
-    """Recompute KPIs, Board Summary, 3 compact Overview visuals, and footer scope."""
+    donut_mode: str,
+) -> tuple[str, str, go.Figure, go.Figure, go.Figure, go.Figure]:
+    """Recompute scope pill, 5 KPI cards, and 4 high-value Overview Bento charts."""
     datasets = load_datasets()
     filtered = apply_global_filters(
         datasets,
         countries=countries or [],
         sports=sports or [],
+        genders=genders or [],
         medal_types=[] if medal_types is None else medal_types,
         continents=continents or [],
     )
+    scope_label = format_filter_badge(filtered["active_filters"])
+    header_html = build_page_header_html("Executive Overview", scope_label)
     kpi_html = render_kpi_cards_html(compute_overview_kpis(filtered))
-    summary_html = render_executive_summary_html(filtered)
-    cumulative_fig = plot_medals_by_day_cumulative(filtered, top_n=6)
     top_bar_fig = plot_top_countries_medals(
         filtered, top_n=10, sort_by=sort_by or "olympic"
     )
-    donut_fig = plot_medal_distribution_donut(filtered)
-    footer_html = render_footer_html(filtered)
-    return kpi_html, summary_html, cumulative_fig, top_bar_fig, donut_fig, footer_html
+    efficiency_fig = plot_delegation_efficiency(filtered)
+    donut_fig = plot_medal_distribution_donut(filtered, mode=donut_mode or "tier")
+    top_sports_fig = plot_top_sports_medals(filtered, top_n=12)
+    return header_html, kpi_html, top_bar_fig, efficiency_fig, donut_fig, top_sports_fig
 
 
-def build_top_slicers(filter_options: dict[str, Any]) -> dict[str, Any]:
-    """Render ultra-compact Power BI inline slicers tucked onto the single-row top bar."""
+def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
+    """Dedicated full-width 5-slicer row sitting directly below the flush-top title."""
     medal_choices = [
-        ("G", "Gold Medal"),
-        ("S", "Silver Medal"),
-        ("B", "Bronze Medal"),
+        ("Gold", "Gold Medal"),
+        ("Silver", "Silver Medal"),
+        ("Bronze", "Bronze Medal"),
     ]
-    with gr.Row(elem_classes=["slicers-strip"]):
+    with gr.Row(elem_classes=["slicers-row"]):
         continents = gr.Dropdown(
             choices=filter_options["continents"],
             value=[],
@@ -216,67 +214,60 @@ def build_top_slicers(filter_options: dict[str, Any]) -> dict[str, Any]:
             choices=filter_options["countries"],
             value=[],
             multiselect=True,
-            label="Country",
+            label="Country (NOC)",
             container=True,
             elem_classes=["slicer-dd"],
-            scale=2,
-            min_width=145,
+            scale=3,
+            min_width=160,
         )
         sports = gr.Dropdown(
             choices=filter_options["sports"],
             value=[],
             multiselect=True,
-            label="Sport",
+            label="Sport / Discipline",
             container=True,
             elem_classes=["slicer-dd"],
             scale=2,
-            min_width=135,
+            min_width=150,
+        )
+        genders = gr.Dropdown(
+            choices=filter_options["genders"],
+            value=[],
+            multiselect=True,
+            label="Gender",
+            container=True,
+            elem_classes=["slicer-dd"],
+            scale=2,
+            min_width=130,
         )
         medal_types = gr.CheckboxGroup(
             choices=medal_choices,
             value=list(filter_options["medal_types"]),
-            label="Medals",
+            label="Medal Type",
             container=True,
             elem_classes=["medal-slicer"],
             scale=0,
-            min_width=116,
-        )
-        reset_btn = gr.Button(
-            "Reset Filters",
-            variant="secondary",
-            size="sm",
-            elem_classes=["reset-slicer-btn"],
-            scale=0,
-            min_width=92,
+            min_width=215,
         )
     return {
         "continents": continents,
         "countries": countries,
         "sports": sports,
+        "genders": genders,
         "medal_types": medal_types,
-        "reset_btn": reset_btn,
     }
 
 
 def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    """Build Power BI–style Executive Overview fitting 100% viewport with zero scroll."""
+    """Asymmetric 4-chart Bento grid + 5 compact KPI cards (zero scroll, zero overlap)."""
     kpi_html = gr.HTML(
         value=render_kpi_cards_html(compute_overview_kpis(initial_filtered)),
         elem_classes=["kpi-row-wrap"],
     )
 
+    # Row 1: Top 10 Medal Standings (45%) + Delegation Efficiency Quadrant (55%)
     with gr.Row(elem_classes=["viz-grid-row"]):
-        with gr.Column(scale=6, elem_classes=["viz-card"]):
-            cumulative_plot = gr.Plot(
-                value=plot_medals_by_day_cumulative(initial_filtered, top_n=6),
-                show_label=False,
-                container=False,
-            )
-        with gr.Column(scale=4, elem_classes=["viz-card"], elem_id="exec-summary-wrap"):
-            summary_html = gr.HTML(value=render_executive_summary_html(initial_filtered))
-
-    with gr.Row(elem_classes=["viz-grid-row"]):
-        with gr.Column(scale=6, elem_classes=["viz-card"]):
+        with gr.Column(scale=5, elem_classes=["viz-card"]):
             sort_by = gr.Radio(
                 choices=[("Gold-First", "olympic"), ("Total", "total")],
                 value="olympic",
@@ -291,23 +282,43 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
                 show_label=False,
                 container=False,
             )
-        with gr.Column(scale=4, elem_classes=["viz-card"]):
-            donut_plot = gr.Plot(
-                value=plot_medal_distribution_donut(initial_filtered),
+        with gr.Column(scale=6, elem_classes=["viz-card"]):
+            efficiency_plot = gr.Plot(
+                value=plot_delegation_efficiency(initial_filtered),
                 show_label=False,
                 container=False,
             )
 
-    footer_html = gr.HTML(value=render_footer_html(initial_filtered))
+    # Row 2: Medal Distribution Donut (33%) + Top 12 Sports by Medals & Gender (67%)
+    with gr.Row(elem_classes=["viz-grid-row"]):
+        with gr.Column(scale=4, elem_classes=["viz-card"]):
+            donut_mode = gr.Radio(
+                choices=[("Tier", "tier"), ("Continent", "continent")],
+                value="tier",
+                show_label=False,
+                container=False,
+                elem_classes=["inline-sort-toggle"],
+            )
+            donut_plot = gr.Plot(
+                value=plot_medal_distribution_donut(initial_filtered, mode="tier"),
+                show_label=False,
+                container=False,
+            )
+        with gr.Column(scale=8, elem_classes=["viz-card"]):
+            top_sports_plot = gr.Plot(
+                value=plot_top_sports_medals(initial_filtered, top_n=12),
+                show_label=False,
+                container=False,
+            )
 
     return {
         "kpi_html": kpi_html,
-        "summary_html": summary_html,
-        "cumulative_plot": cumulative_plot,
         "sort_by": sort_by,
+        "donut_mode": donut_mode,
         "top_bar_plot": top_bar_plot,
+        "efficiency_plot": efficiency_plot,
         "donut_plot": donut_plot,
-        "footer_html": footer_html,
+        "top_sports_plot": top_sports_plot,
     }
 
 

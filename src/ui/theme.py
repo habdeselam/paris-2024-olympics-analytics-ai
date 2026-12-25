@@ -1,4 +1,4 @@
-"""Executive Power BI–style theme, full-viewport zero-scroll CSS, and HTML helpers."""
+"""Executive Power BI–style theme, flush-top zero-scroll CSS, and HTML shell helpers."""
 
 import html
 
@@ -24,7 +24,8 @@ html, body {
 
 .gradio-container .main,
 .gradio-container .contain,
-.gradio-container > .wrap {
+.gradio-container > .wrap,
+.gradio-container .fillable {
     max-width: 100% !important;
     width: 100% !important;
     padding: 0 !important;
@@ -32,7 +33,6 @@ html, body {
     gap: 0 !important;
 }
 
-/* Strip Gradio's default block gaps/padding so Power BI grid feels crisp */
 .app-shell {
     display: flex !important;
     flex-direction: row !important;
@@ -44,11 +44,7 @@ html, body {
 }
 
 @media (min-width: 1024px) {
-    html, body, .gradio-container {
-        height: 100vh !important;
-        overflow: hidden !important;
-    }
-    .app-shell {
+    html, body, .gradio-container, .app-shell {
         height: 100vh !important;
         overflow: hidden !important;
     }
@@ -62,19 +58,19 @@ html, body {
     }
 }
 
-/* ---------- Slim Executive Left Rail (Power BI style) ---------- */
+/* ---------- Slim Left Vertical Rail (180px) ---------- */
 .side-nav {
-    width: 196px !important;
-    min-width: 196px !important;
-    max-width: 196px !important;
-    flex: 0 0 196px !important;
+    width: 180px !important;
+    min-width: 180px !important;
+    max-width: 180px !important;
+    flex: 0 0 180px !important;
     background: #E7F0F2 !important;
     border-right: 1px solid #D3E1E5 !important;
     border-radius: 0 !important;
-    padding: 14px 10px 12px 10px !important;
+    padding: 10px 8px 10px 8px !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 3px !important;
+    gap: 2px !important;
     box-shadow: none !important;
 }
 
@@ -91,56 +87,55 @@ html, body {
 }
 
 .nav-brand {
-    padding: 2px 6px 12px 6px;
+    padding: 0 6px 10px 6px;
     border-bottom: 1px solid #CBDADE;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
 }
 
 .nav-brand-kicker {
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: #0F5C6E;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 .nav-brand-title {
     margin: 0;
-    font-size: 14.5px;
+    font-size: 14px;
     font-weight: 700;
     color: #0F172A;
-    line-height: 1.2;
+    line-height: 1.15;
 }
 
 .nav-brand-sub {
     margin: 2px 0 0 0;
-    font-size: 10px;
+    font-size: 9.5px;
     color: #64748B;
 }
 
 .nav-section-label {
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 800;
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: #475569;
-    padding: 10px 8px 4px 8px;
+    padding: 8px 7px 3px 7px;
 }
 
 .nav-section-divider {
     border-top: 1px solid #CBDADE;
-    margin-top: 8px;
+    margin-top: 6px;
 }
 
-/* Flat sidebar buttons — zero childish pill/shadow chrome */
 .side-nav button {
     border-radius: 3px !important;
     text-align: left !important;
     justify-content: flex-start !important;
-    padding: 7px 10px !important;
-    font-size: 12px !important;
-    line-height: 1.25 !important;
+    padding: 6px 9px !important;
+    font-size: 11.5px !important;
+    line-height: 1.2 !important;
     min-height: 0 !important;
     height: auto !important;
     box-shadow: none !important;
@@ -171,94 +166,130 @@ html, body {
 
 .nav-guide-wrap {
     margin-top: auto !important;
-    padding-top: 12px !important;
+    padding-top: 8px !important;
 }
 
 .nav-guide {
     border-top: 1px solid #CBDADE;
-    padding: 10px 6px 2px 6px;
-    font-size: 9.5px;
-    line-height: 1.5;
+    padding: 8px 5px 0 5px;
+    font-size: 9px;
+    line-height: 1.45;
     color: #475569;
 }
 
 .nav-guide-title {
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: #0F5C6E;
-    margin-bottom: 4px;
+    margin-bottom: 3px;
 }
 
-/* ---------- Right Full-Viewport Canvas ---------- */
+/* ---------- Right Full-Viewport Workspace (Flush Top) ---------- */
 .main-workspace {
     flex: 1 1 0% !important;
     min-width: 0 !important;
     background: #F4F6F9 !important;
-    padding: 10px 14px 8px 14px !important;
+    padding: 5px 12px 6px 12px !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 8px !important;
+    gap: 5px !important;
+    margin: 0 !important;
 }
 
+.main-workspace > div,
 .main-workspace .html-container,
 .main-workspace .prose {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+}
+
+/* Row 1: Flush-top Title + Scope Pill + Reset Button */
+.title-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 10px !important;
     padding: 0 !important;
     margin: 0 !important;
+    min-height: 26px !important;
+    max-height: 30px !important;
+    flex: 0 0 auto !important;
 }
 
-/* ---------- Single-Row Executive Header + Inline Slicers ---------- */
-.top-bar {
-    display: flex !important;
-    align-items: flex-end !important;
-    justify-content: space-between !important;
-    gap: 12px !important;
-    border-bottom: 1px solid #DCE4EC !important;
-    padding-bottom: 8px !important;
-    margin: 0 !important;
-    flex-shrink: 0 !important;
-    flex-wrap: nowrap !important;
-}
-
-.header-block {
-    flex: 1 1 auto !important;
-    min-width: 240px !important;
+.exec-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
 }
 
 .exec-title {
     margin: 0;
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 700;
     letter-spacing: -0.015em;
     color: #0F172A;
-    line-height: 1.2;
+    line-height: 1.15;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
-.exec-subtitle {
-    margin: 2px 0 0 0;
-    font-size: 10.5px;
-    color: #64748B;
+.scope-pill {
+    display: inline-block;
+    background: #E7F0F2;
+    border: 1px solid #CBDADE;
+    color: #0F5C6E;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 2px;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
-.slicers-strip {
+.reset-slicer-btn {
+    background: #FFFFFF !important;
+    color: #334155 !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 3px !important;
+    height: 25px !important;
+    min-height: 25px !important;
+    padding: 0 10px !important;
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+    white-space: nowrap !important;
+    flex: 0 0 auto !important;
+}
+
+.reset-slicer-btn:hover {
+    background: #E7F0F2 !important;
+    border-color: #0F5C6E !important;
+    color: #0F172A !important;
+}
+
+/* Row 2: Dedicated Full-Width Slicer Bar (5 slicers, 100% visible) */
+.slicers-row-wrap {
+    flex: 0 0 auto !important;
+    padding: 0 0 5px 0 !important;
+    border-bottom: 1px solid #DCE4EC !important;
+    margin: 0 !important;
+}
+
+.slicers-row {
     display: flex !important;
     flex-direction: row !important;
     align-items: flex-end !important;
     gap: 8px !important;
-    flex: 0 0 auto !important;
+    width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
 }
 
-.slicers-strip .block,
-.slicers-strip .form {
+.slicers-row .block,
+.slicers-row .form {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -267,7 +298,6 @@ html, body {
     min-width: 0 !important;
 }
 
-/* Remove childish Gradio blue pill labels completely */
 .slicer-dd label > span,
 .medal-slicer > span {
     display: block !important;
@@ -276,13 +306,13 @@ html, body {
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    font-size: 9px !important;
+    font-size: 8.5px !important;
     font-weight: 700 !important;
     letter-spacing: 0.06em !important;
     text-transform: uppercase !important;
     padding: 0 0 2px 1px !important;
     margin: 0 !important;
-    line-height: 1.2 !important;
+    line-height: 1.1 !important;
 }
 
 .slicer-dd .wrap-inner,
@@ -290,8 +320,8 @@ html, body {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    min-height: 28px !important;
-    max-height: 28px !important;
+    min-height: 27px !important;
+    max-height: 27px !important;
     overflow: hidden !important;
     padding: 0 6px !important;
     box-shadow: none !important;
@@ -299,10 +329,10 @@ html, body {
 }
 
 .slicer-dd input {
-    font-size: 11px !important;
+    font-size: 10.5px !important;
     color: #0F172A !important;
-    padding: 2px 0 !important;
-    height: 24px !important;
+    padding: 1px 0 !important;
+    height: 22px !important;
 }
 
 .slicer-dd .token {
@@ -310,12 +340,11 @@ html, body {
     color: #0F172A !important;
     border: 1px solid #CBDADE !important;
     border-radius: 2px !important;
-    font-size: 10px !important;
-    padding: 1px 4px !important;
+    font-size: 9.5px !important;
+    padding: 0 4px !important;
     margin: 1px 2px 1px 0 !important;
 }
 
-/* Compact flat Medal Type checkbox strip */
 .medal-slicer .wrap {
     display: flex !important;
     flex-wrap: nowrap !important;
@@ -328,9 +357,9 @@ html, body {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    padding: 3px 7px !important;
+    padding: 2px 8px !important;
     margin: 0 !important;
-    height: 28px !important;
+    height: 27px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 4px !important;
@@ -349,42 +378,22 @@ html, body {
 }
 
 .medal-slicer input[type="checkbox"] {
-    width: 12px !important;
-    height: 12px !important;
+    width: 11px !important;
+    height: 11px !important;
     accent-color: #0F5C6E !important;
-    border-radius: 2px !important;
     margin: 0 !important;
 }
 
-.reset-slicer-btn {
-    background: #FFFFFF !important;
-    color: #334155 !important;
-    border: 1px solid #CBD5E1 !important;
-    border-radius: 3px !important;
-    height: 28px !important;
-    min-height: 28px !important;
-    padding: 0 10px !important;
-    font-size: 11px !important;
-    font-weight: 600 !important;
-    box-shadow: none !important;
-    white-space: nowrap !important;
-}
-
-.reset-slicer-btn:hover {
-    background: #F1F5F9 !important;
-    border-color: #94A3B8 !important;
-    color: #0F172A !important;
-}
-
-/* ---------- Page Container & 2×2 Flat Visual Grid ---------- */
+/* ---------- Page Body & Zero-Overlap Bento Grid ---------- */
 .page-body {
     flex: 1 1 0% !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 8px !important;
+    gap: 6px !important;
     padding: 0 !important;
     margin: 0 !important;
+    overflow: hidden !important;
 }
 
 .kpi-row-wrap {
@@ -398,29 +407,30 @@ html, body {
 .viz-grid-row {
     flex: 1 1 0% !important;
     min-height: 0 !important;
-    gap: 10px !important;
+    gap: 8px !important;
     margin: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
+    overflow: hidden !important;
 }
 
 .viz-card {
     background: #FFFFFF !important;
     border: 1px solid #E2E8F0 !important;
     border-radius: 3px !important;
-    padding: 4px 6px 2px 6px !important;
+    padding: 3px 6px 2px 6px !important;
     margin: 0 !important;
     min-width: 0 !important;
     min-height: 0 !important;
+    height: 100% !important;
+    overflow: hidden !important;
     position: relative !important;
     box-shadow: none !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: stretch !important;
 }
 
 .viz-card .block,
-.viz-card .plot-container {
+.viz-card .plot-container,
+.viz-card .js-plotly-plot {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -428,12 +438,12 @@ html, body {
     margin: 0 !important;
 }
 
-/* Ultra-slim inline sort toggle tucked neatly inside top-right of Standings card */
+/* Slim inline chart toggles (top-right inside Standings & Donut cards) */
 .inline-sort-toggle {
     position: absolute !important;
-    top: 8px !important;
-    right: 12px !important;
-    z-index: 10 !important;
+    top: 5px !important;
+    right: 8px !important;
+    z-index: 15 !important;
     width: auto !important;
     background: transparent !important;
     border: none !important;
@@ -447,7 +457,7 @@ html, body {
 
 .inline-sort-toggle .wrap {
     display: flex !important;
-    gap: 3px !important;
+    gap: 2px !important;
     margin: 0 !important;
     padding: 0 !important;
 }
@@ -457,11 +467,12 @@ html, body {
     border: 1px solid #CBD5E1 !important;
     border-radius: 2px !important;
     padding: 1px 6px !important;
-    font-size: 9.5px !important;
+    font-size: 9px !important;
     font-weight: 600 !important;
     color: #475569 !important;
     margin: 0 !important;
     box-shadow: none !important;
+    cursor: pointer !important;
 }
 
 .inline-sort-toggle label.selected {
@@ -474,77 +485,6 @@ html, body {
     display: none !important;
 }
 
-/* ---------- Board / Executive Summary Card (matches Power BI top-right) ---------- */
-.exec-summary-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-top: 2.5px solid #1E293B;
-    border-radius: 3px;
-    padding: 10px 14px 9px 14px;
-    height: 100%;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    font-family: "Segoe UI", Inter, sans-serif;
-}
-
-.exec-summary-head {
-    border-bottom: 1px solid #EEF2F6;
-    padding-bottom: 5px;
-    margin-bottom: 6px;
-}
-
-.exec-summary-title {
-    font-size: 12px;
-    font-weight: 700;
-    color: #0F172A;
-    line-height: 1.2;
-}
-
-.exec-summary-sub {
-    font-size: 9.5px;
-    color: #64748B;
-    margin-top: 1px;
-}
-
-.exec-summary-list {
-    margin: 0;
-    padding-left: 15px;
-    font-size: 10.5px;
-    color: #334155;
-    flex: 1 1 auto;
-}
-
-.exec-summary-note {
-    margin-top: 6px;
-    padding-top: 5px;
-    border-top: 1px solid #EEF2F6;
-    font-size: 9.5px;
-    color: #64748B;
-    line-height: 1.3;
-}
-
-.exec-summary-note code {
-    background: #F1F5F9;
-    padding: 0 3px;
-    border-radius: 2px;
-    font-size: 9px;
-    color: #0F5C6E;
-}
-
-/* ---------- Micro Footer Strip ---------- */
-.canvas-footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 3px 2px 0 2px;
-    border-top: 1px solid #E2E8F0;
-    font-size: 9.5px;
-    color: #64748B;
-    flex-shrink: 0;
-}
-
 .placeholder-card {
     background: #FFFFFF;
     border: 1px dashed #CBD5E1;
@@ -552,7 +492,7 @@ html, body {
     padding: 36px 28px;
     text-align: center;
     color: #475569;
-    margin-top: 12px;
+    margin-top: 10px;
 }
 
 footer {
@@ -570,10 +510,7 @@ footer {
         min-width: 0 !important;
         flex: none !important;
     }
-    .top-bar {
-        flex-wrap: wrap !important;
-    }
-    .slicers-strip {
+    .slicers-row {
         flex-wrap: wrap !important;
     }
 }
@@ -581,7 +518,7 @@ footer {
 
 
 def build_gradio_theme() -> gr.themes.Base:
-    """Minimal neutral base theme so Gradio stops injecting childish pill labels."""
+    """Minimal neutral base theme without rounded pastel-blue pills."""
     return gr.themes.Base(
         primary_hue=gr.themes.colors.slate,
         secondary_hue=gr.themes.colors.slate,
@@ -595,7 +532,7 @@ def build_gradio_theme() -> gr.themes.Base:
         block_border_width="0px",
         block_label_background_fill="transparent",
         block_label_text_color="#64748B",
-        block_label_text_size="10px",
+        block_label_text_size="9px",
         block_shadow="none",
         checkbox_background_color_selected="#0F5C6E",
         checkbox_border_color_selected="#0F5C6E",
@@ -609,7 +546,7 @@ def build_gradio_theme() -> gr.themes.Base:
 
 
 def build_sidebar_brand_html() -> str:
-    """Clean editorial brand block matching Power BI left rail."""
+    """Clean editorial brand block at top of the slim left rail."""
     return """
     <div class="nav-brand">
         <div class="nav-brand-kicker">Paris 2024 Studio</div>
@@ -624,22 +561,25 @@ def build_sidebar_footer_html() -> str:
     return """
     <div class="nav-guide">
         <div class="nav-guide-title">Data &amp; Reading Guide</div>
-        &bull; Grain: 11,113 athletes, 1,044 event medals, 21,316 stage results.<br/>
-        &bull; Team medals counted once per event (no double-counting).<br/>
-        &bull; W&amp;B Dataset: <code>v3-step1-final</code><br/>
-        &bull; 35 geocoded venues incl. Tahiti.
+        &bull; 11,113 athletes &middot; 1,044 medals<br/>
+        &bull; 21,316 stage results<br/>
+        &bull; Event-level medal grain<br/>
+        &bull; W&amp;B: <code>v3-step1-final</code>
     </div>
     """
 
 
-def build_page_header_html(section: str, title: str, subtitle: str) -> str:
-    """Compact single-line executive title + subtitle inside the top bar."""
+def build_page_header_html(title: str, scope_label: str = "") -> str:
+    """Flush-top single-line page title (no redundant subtitle) + optional scope pill."""
     safe_title = html.escape(title)
-    safe_sub = html.escape(subtitle)
-    safe_section = html.escape(section)
-    return f"""
-    <div class="header-block">
-        <h1 class="exec-title">{safe_title} &mdash; Paris 2024 Olympic Games</h1>
-        <p class="exec-subtitle">{safe_section} &middot; {safe_sub}</p>
-    </div>
-    """
+    pill_html = (
+        f'<span class="scope-pill">{html.escape(scope_label)}</span>'
+        if scope_label
+        else ""
+    )
+    return (
+        '<div class="exec-title-wrap">'
+        f'<h1 class="exec-title">{safe_title} &mdash; Paris 2024 Olympic Games</h1>'
+        f"{pill_html}"
+        "</div>"
+    )
