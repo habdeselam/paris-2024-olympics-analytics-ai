@@ -1,0 +1,207 @@
+noc_code,iso3,continent
+AFG,AFG,Asia
+AIN,,Neutral / Special
+ALB,ALB,Europe
+ALG,DZA,Africa
+AND,AND,Europe
+ANG,AGO,Africa
+ANT,ATG,North America
+ARG,ARG,South America
+ARM,ARM,Asia
+ARU,ABW,North America
+ASA,ASM,Oceania
+AUS,AUS,Oceania
+AUT,AUT,Europe
+AZE,AZE,Asia
+BAH,BHS,North America
+BAN,BGD,Asia
+BAR,BRB,North America
+BDI,BDI,Africa
+BEL,BEL,Europe
+BEN,BEN,Africa
+BER,BMU,North America
+BHU,BTN,Asia
+BIH,BIH,Europe
+BIZ,BLZ,North America
+BOL,BOL,South America
+BOT,BWA,Africa
+BRA,BRA,South America
+BRN,BHR,Asia
+BRU,BRN,Asia
+BUL,BGR,Europe
+BUR,BFA,Africa
+CAF,CAF,Africa
+CAM,KHM,Asia
+CAN,CAN,North America
+CAY,CYM,North America
+CGO,COG,Africa
+CHA,TCD,Africa
+CHI,CHL,South America
+CHN,CHN,Asia
+CIV,CIV,Africa
+CMR,CMR,Africa
+COD,COD,Africa
+COK,COK,Oceania
+COL,COL,South America
+COM,COM,Africa
+CPV,CPV,Africa
+CRC,CRI,North America
+CRO,HRV,Europe
+CUB,CUB,North America
+CYP,CYP,Europe
+CZE,CZE,Europe
+DEN,DNK,Europe
+DJI,DJI,Africa
+DMA,DMA,North America
+DOM,DOM,North America
+ECU,ECU,South America
+EGY,EGY,Africa
+EOR,,Neutral / Special
+ERI,ERI,Africa
+ESA,SLV,North America
+ESP,ESP,Europe
+EST,EST,Europe
+ETH,ETH,Africa
+FIJ,FJI,Oceania
+FIN,FIN,Europe
+FRA,FRA,Europe
+FSM,FSM,Oceania
+GAB,GAB,Africa
+GAM,GMB,Africa
+GBR,GBR,Europe
+GBS,GNB,Africa
+GEO,GEO,Asia
+GEQ,GNQ,Africa
+GER,DEU,Europe
+GHA,GHA,Africa
+GRE,GRC,Europe
+GRN,GRD,North America
+GUA,GTM,North America
+GUI,GIN,Africa
+GUM,GUM,Oceania
+GUY,GUY,South America
+HAI,HTI,North America
+HKG,HKG,Asia
+HON,HND,North America
+HUN,HUN,Europe
+INA,IDN,Asia
+IND,IND,Asia
+IRI,IRN,Asia
+IRL,IRL,Europe
+IRQ,IRQ,Asia
+ISL,ISL,Europe
+ISR,ISR,Asia
+ISV,VIR,North America
+ITA,ITA,Europe
+IVB,VGB,North America
+JAM,JAM,North America
+JOR,JOR,Asia
+JPN,JPN,Asia
+KAZ,KAZ,Asia
+KEN,KEN,Africa
+KGZ,KGZ,Asia
+KIR,KIR,Oceania
+KOR,KOR,Asia
+KOS,XKX,Europe
+KSA,SAU,Asia
+KUW,KWT,Asia
+LAO,LAO,Asia
+LAT,LVA,Europe
+LBA,LBY,Africa
+LBN,LBN,Asia
+LBR,LBR,Africa
+LCA,LCA,North America
+LES,LSO,Africa
+LIE,LIE,Europe
+LTU,LTU,Europe
+LUX,LUX,Europe
+MAD,MDG,Africa
+MAR,MAR,Africa
+MAS,MYS,Asia
+MAW,MWI,Africa
+MDA,MDA,Europe
+MDV,MDV,Asia
+MEX,MEX,North America
+MGL,MNG,Asia
+MHL,MHL,Oceania
+MKD,MKD,Europe
+MLI,MLI,Africa
+MLT,MLT,Europe
+MNE,MNE,Europe
+MON,MCO,Europe
+MOZ,MOZ,Africa
+MRI,MUS,Africa
+MTN,MRT,Africa
+MYA,MMR,Asia
+NAM,NAM,Africa
+NCA,NIC,North America
+NED,NLD,Europe
+NEP,NPL,Asia
+NGR,NGA,Africa
+NIG,NER,Africa
+NOR,NOR,Europe
+NRU,NRU,Oceania
+NZL,NZL,Oceania
+OMA,OMN,Asia
+PAK,PAK,Asia
+PAN,PAN,North America
+PAR,PRY,South America
+PER,PER,South America
+PHI,PHL,Asia
+PLE,PSE,Asia
+PLW,PLW,Oceania
+PNG,PNG,Oceania
+POL,POL,Europe
+POR,PRT,Europe
+PRK,PRK,Asia
+PUR,PRI,North America
+QAT,QAT,Asia
+ROU,ROU,Europe
+RSA,ZAF,Africa
+RWA,RWA,Africa
+SAM,WSM,Oceania
+SEN,SEN,Africa
+SEY,SYC,Africa
+SGP,SGP,Asia
+SKN,KNA,North America
+SLE,SLE,Africa
+SLO,SVN,Europe
+SMR,SMR,Europe
+SOL,SLB,Oceania
+SOM,SOM,Africa
+SRB,SRB,Europe
+SRI,LKA,Asia
+SSD,SSD,Africa
+STP,STP,Africa
+SUD,SDN,Africa
+SUI,CHE,Europe
+SUR,SUR,South America
+SVK,SVK,Europe
+SWE,SWE,Europe
+SWZ,SWZ,Africa
+SYR,SYR,Asia
+TAN,TZA,Africa
+TGA,TON,Oceania
+THA,THA,Asia
+TJK,TJK,Asia
+TKM,TKM,Asia
+TLS,TLS,Asia
+TOG,TGO,Africa
+TPE,TWN,Asia
+TTO,TTO,North America
+TUN,TUN,Africa
+TUR,TUR,Asia
+TUV,TUV,Oceania
+UAE,ARE,Asia
+UGA,UGA,Africa
+UKR,UKR,Europe
+URU,URY,South America
+USA,USA,North America
+UZB,UZB,Asia
+VAN,VUT,Oceania
+VEN,VEN,South America
+VIE,VNM,Asia
+VIN,VCT,North America
+YEM,YEM,Asia
+ZAM,ZMB,Africa
+ZIM,ZWE,Africa

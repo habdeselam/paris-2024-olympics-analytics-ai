@@ -27,4 +27,5 @@ Thumbs.db
 
 # Raw & archived datasets
 data/raw/
+data/processed/csv/
 *.zip
