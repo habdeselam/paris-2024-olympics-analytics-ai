@@ -9,6 +9,29 @@ import pandas as pd
 
 from src.config import OLYMPICS_START_DATE
 
+GENDER_CODE_MAP: dict[str, str] = {
+    "M": "Men",
+    "W": "Women",
+    "X": "Mixed",
+    "O": "Open",
+}
+
+MEDAL_CODE_MAP: dict[str, int] = {
+    "Gold Medal": 1,
+    "Silver Medal": 2,
+    "Bronze Medal": 3,
+}
+
+BIO_TEXT_COLUMNS: tuple[str, ...] = (
+    "hobbies",
+    "education",
+    "reason",
+    "philosophy",
+    "hero",
+    "influence",
+    "ritual",
+)
+
 COUNTRY_NAME_ALIASES: dict[str, str] = {
     "united states of america": "united states",
     "usa": "united states",
@@ -157,6 +180,49 @@ def clean_athletes(raw_dir: Path) -> pd.DataFrame:
     df["num_events"] = event_lists.map(len).astype("int64")
 
     df["num_languages"] = _count_languages(df["lang"])
+
+    # Backfill factually recoverable missing names & nationalities (3 athletes)
+    for col in ("name_short", "name_tv"):
+        df[col] = df[col].fillna(df["name"])
+    df["nationality_code"] = df["nationality_code"].fillna(df["country_code"])
+    df["nationality"] = df["nationality"].fillna(df["country"])
+    df["nationality_long"] = df["nationality_long"].fillna(df["country_long"])
+
+    # Explicit missingness indicators (keep structural NaNs intact — no global imputation)
+    df["has_height"] = df["height_cm"].notna()
+    df["has_weight"] = df["weight_kg"].notna()
+    bio_cols = [c for c in BIO_TEXT_COLUMNS if c in df.columns]
+    df["has_bio"] = df[bio_cols].notna().any(axis=1)
+
+    # Sport-relative z-scores & extreme flags (flag real Olympians instead of deleting them)
+    def _group_zscore(values: pd.Series) -> pd.Series:
+        out = pd.Series(np.nan, index=values.index, dtype="float64")
+        valid = values.notna()
+        if valid.sum() == 0:
+            return out
+        vals = values[valid].astype(float)
+        std = float(vals.std(ddof=0))
+        if std == 0.0 or np.isnan(std):
+            out.loc[valid] = 0.0
+        else:
+            out.loc[valid] = (vals - float(vals.mean())) / std
+        return out
+
+    df["age_zscore_in_sport"] = (
+        df.groupby("primary_discipline", dropna=False)["age"]
+        .transform(_group_zscore)
+        .fillna(0.0)
+        .round(2)
+    )
+    df["height_zscore_in_sport"] = (
+        df.groupby(["primary_discipline", "gender"], dropna=False)["height_cm"]
+        .transform(_group_zscore)
+        .round(2)
+    )
+    df["is_age_extreme"] = (df["age_zscore_in_sport"].abs() >= 2.5).astype(bool)
+    is_height_ext = (df["height_zscore_in_sport"].abs() >= 2.5).astype("boolean")
+    df["is_height_extreme"] = is_height_ext.where(df["height_zscore_in_sport"].notna(), pd.NA)
+
     df["is_migrant_birth"] = _compute_migrant_flag(
         df["birth_country"], df["country"], df["country_long"]
     )
@@ -172,7 +238,10 @@ def clean_medals(raw_dir: Path) -> pd.DataFrame:
     df = strip_object_columns(df)
     df["medal_date"] = pd.to_datetime(df["medal_date"], errors="coerce")
     df["code"] = clean_code_series(df["code"])
-    df["medal_code"] = pd.to_numeric(df["medal_code"], errors="coerce").astype("Int64")
+    medal_code = pd.to_numeric(df["medal_code"], errors="coerce")
+    inferred_code = df["medal_type"].map(MEDAL_CODE_MAP)
+    df["medal_code"] = medal_code.fillna(inferred_code).astype("Int64")
+    df["gender_label"] = df["gender"].map(GENDER_CODE_MAP).astype("string")
     return df
 
 
@@ -189,8 +258,8 @@ def clean_medallists(raw_dir: Path) -> pd.DataFrame:
     return df
 
 
-def clean_schedules(raw_dir: Path) -> tuple[pd.DataFrame, int]:
-    """Clean schedules.csv, removing exact duplicate sessions."""
+def clean_schedules(raw_dir: Path) -> tuple[pd.DataFrame, int, int]:
+    """Clean schedules.csv, removing exact duplicate sessions and invalid durations."""
     df = pd.read_csv(raw_dir / "schedules.csv", low_memory=False)
     before = len(df)
     df = df.drop_duplicates().reset_index(drop=True)
@@ -200,10 +269,19 @@ def clean_schedules(raw_dir: Path) -> tuple[pd.DataFrame, int]:
     df["start_date"] = pd.to_datetime(df["start_date"], utc=True, errors="coerce")
     df["end_date"] = pd.to_datetime(df["end_date"], utc=True, errors="coerce")
     df["day"] = pd.to_datetime(df["day"], errors="coerce")
-    df["duration_minutes"] = ((df["end_date"] - df["start_date"]).dt.total_seconds() / 60.0).round(1)
+    raw_duration = ((df["end_date"] - df["start_date"]).dt.total_seconds() / 60.0).round(1)
+
+    df["is_cancelled"] = (df["status"] == "CANCELLED").fillna(False).astype(bool)
+    df["is_ceremony"] = df["discipline"].isin(["Opening Ceremony", "Closing Ceremony"]).astype(bool)
+    df["gender_label"] = df["gender"].map(GENDER_CODE_MAP).astype("string")
+
+    invalid_dur = df["is_cancelled"] | (raw_duration.notna() & (raw_duration <= 0))
+    duration_nulled = int((invalid_dur & raw_duration.notna()).sum())
+    df["duration_minutes"] = raw_duration.where(~invalid_dur, np.nan)
+
     df["is_medal_session"] = pd.to_numeric(df["event_medal"], errors="coerce").fillna(0).astype(int).astype(bool)
     df = df.drop(columns=["event_medal"])
-    return df, dups_removed
+    return df, dups_removed, duration_nulled
 
 
 def clean_secondary_tables(raw_dir: Path) -> dict[str, pd.DataFrame]:

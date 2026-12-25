@@ -57,6 +57,7 @@ def _export_tables(
 
 def _log_to_wandb(
     run_name: str,
+    artifact_alias: str,
     main_tables: dict[str, pd.DataFrame],
     inventory: list[dict[str, Any]],
     audit_summary: dict[str, Any],
@@ -75,14 +76,16 @@ def _log_to_wandb(
         "secondary_table_count": len(inventory) - len(main_tables),
         "skipped_raw_files": ["schedules_preliminary.csv"],
         "output_formats": ["parquet", "csv"],
+        "outlier_policy": "flag-sport-relative-zscore-keep-real-athletes",
+        "imputation_policy": "deterministic-only-no-global-ml-leakage",
     }
     run = init_named_run(
         name=run_name,
         job_type="dataset-build",
         group="step1-data-pipeline",
-        tags=["step1", "dataset", "paris-2024", "parquet"],
+        tags=["step1", "dataset", "deep-clean", "paris-2024", "parquet"],
         config=config,
-        notes="Consolidated 58 raw Paris 2024 Kaggle CSVs into 10 cleaned & validated Parquet/CSV tables.",
+        notes="Deep-cleaned Paris 2024 tables: deterministic backfills, IRM harmonization, invalid durations nulled, sport-relative outlier flags.",
     )
     try:
         metrics = {
@@ -93,6 +96,14 @@ def _log_to_wandb(
             "data/results_rows": int(len(main_tables["results"])),
             "data/total_parquet_mb": round(pq_total_mb, 3),
             "data/schedule_dups_removed": int(audit_summary["schedule_dups_removed"]),
+            "data/schedules_duration_nulled": int(
+                audit_summary["schedules_zero_or_cancelled_duration_nulled"]
+            ),
+            "data/medals_code_backfilled": int(audit_summary["medals_code_backfilled"]),
+            "data/results_venues_backfilled": int(audit_summary["results_venues_backfilled"]),
+            "data/results_venues_still_null": int(audit_summary["results_venues_still_null"]),
+            "data/athletes_age_extreme_count": int(audit_summary["athletes_age_extreme_count"]),
+            "data/athletes_height_extreme_count": int(audit_summary["athletes_height_extreme_count"]),
             "data/venue_aliases_applied": int(audit_summary["venue_aliases_applied"]),
             "data/noc_geo_count": int(audit_summary["noc_geo_count"]),
             "data/venues_coords_count": int(audit_summary["venues_coords_count"]),
@@ -111,6 +122,7 @@ def _log_to_wandb(
             )
         run.log({**metrics, "data/table_inventory": table})
 
+        aliases = ["latest", artifact_alias]
         artifact = log_dataset_artifact(
             run=run,
             artifact_name="paris-2024-clean-dataset",
@@ -122,15 +134,18 @@ def _log_to_wandb(
                 "main_tables": list(main_tables.keys()),
                 "total_parquet_mb": round(pq_total_mb, 3),
                 "medal_discrepancies": audit_summary["medal_discrepancies"],
+                "results_venues_backfilled": int(audit_summary["results_venues_backfilled"]),
+                "athletes_age_extreme_count": int(audit_summary["athletes_age_extreme_count"]),
+                "athletes_height_extreme_count": int(audit_summary["athletes_height_extreme_count"]),
             },
             description=(
-                "Cleaned & enriched Paris 2024 dataset: 5 main + 5 secondary Parquet tables, "
-                "3 external lookup CSVs (NOC geo, venue coords, venue aliases), and data dictionary."
+                "Deep-cleaned & enriched Paris 2024 dataset: 5 main + 5 secondary Parquet tables, "
+                "deterministic backfills, IRM harmonization, sport-relative outlier flags, and data dictionary."
             ),
-            aliases=["latest", "v1-step1"],
+            aliases=aliases,
         )
         print(f"\nW&B run URL: {run.url}")
-        print(f"W&B artifact logged: {artifact.name} (aliases: latest, v1-step1)")
+        print(f"W&B artifact logged: {artifact.name} (aliases: {', '.join(aliases)})")
     finally:
         run.finish()
 
@@ -144,8 +159,13 @@ def main() -> None:
     )
     parser.add_argument(
         "--run-name",
-        default="dataset-v1-build",
+        default="dataset-v2-deep-clean",
         help="Explicit descriptive W&B run name (never auto-generated).",
+    )
+    parser.add_argument(
+        "--artifact-alias",
+        default="v2-deep-clean",
+        help="Version alias for the W&B dataset artifact (paired with 'latest').",
     )
     args = parser.parse_args()
 
@@ -187,6 +207,7 @@ def main() -> None:
     if args.log_wandb:
         _log_to_wandb(
             run_name=args.run_name,
+            artifact_alias=args.artifact_alias,
             main_tables=main_tables,
             inventory=inventory,
             audit_summary=audit_summary,

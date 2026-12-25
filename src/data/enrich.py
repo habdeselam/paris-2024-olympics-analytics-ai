@@ -321,9 +321,10 @@ def build_all_tables(
     noc_geo, venues_coords, venue_aliases = _load_external_lookups(external_dir)
 
     athletes_clean = clean_athletes(raw_dir)
+    raw_medals_code_nulls = int(pd.read_csv(raw_dir / "medals.csv")["medal_code"].isna().sum())
     medals_clean = clean_medals(raw_dir)
     medallists_clean = clean_medallists(raw_dir)
-    schedules_clean, schedule_dups_removed = clean_schedules(raw_dir)
+    schedules_clean, schedule_dups_removed, schedule_dur_nulled = clean_schedules(raw_dir)
     secondary = clean_secondary_tables(raw_dir)
 
     known_participant_codes = set(athletes_clean["code"].dropna().astype(str)) | set(
@@ -361,11 +362,17 @@ def build_all_tables(
 
     audit_summary: dict[str, Any] = {
         "schedule_dups_removed": schedule_dups_removed,
+        "schedules_zero_or_cancelled_duration_nulled": schedule_dur_nulled,
         "medal_discrepancies": medal_discrepancies,
+        "medals_code_backfilled": raw_medals_code_nulls,
         "medallists_rows": len(medallists_clean),
         "athletes_height_non_null": int(athletes["height_cm"].notna().sum()),
         "athletes_weight_non_null": int(athletes["weight_kg"].notna().sum()),
+        "athletes_age_extreme_count": int(athletes["is_age_extreme"].sum()),
+        "athletes_height_extreme_count": int(athletes["is_height_extreme"].fillna(False).sum()),
         "results_unmatched_participants": int((~results["is_matched_participant"]).sum()),
+        "results_venues_backfilled": int(results["venue_backfilled"].sum()),
+        "results_venues_still_null": int(results["venue_canonical"].isna().sum()),
         "venue_aliases_applied": len(venue_aliases),
         "noc_geo_count": len(noc_geo),
         "venues_coords_count": len(venues_coords),
@@ -393,6 +400,9 @@ def validate_outputs(
     ath = main_tables["athletes"]
     assert (ath["height_cm"].dropna() <= 0).sum() == 0, "Found non-positive height_cm"
     assert (ath["weight_kg"].dropna() <= 0).sum() == 0, "Found non-positive weight_kg"
+    for col in ("name_short", "name_tv", "nationality_code", "nationality", "nationality_long"):
+        nulls = int(ath[col].isna().sum())
+        assert nulls == 0, f"athletes.{col}: expected 0 nulls after backfill, got {nulls}"
 
     for name in ("athletes", "countries", "medals", "results"):
         nulls = int(main_tables[name]["continent"].isna().sum())
@@ -400,6 +410,8 @@ def validate_outputs(
 
     countries = main_tables["countries"]
     medals = main_tables["medals"]
+    assert int(medals["medal_code"].isna().sum()) == 0, "medals.medal_code still has nulls"
+    assert int(medals["gender_label"].isna().sum()) == 0, "medals.gender_label has nulls"
     assert int(countries["total_medals"].sum()) == len(medals) == 1044, (
         f"Medal sum mismatch: countries={countries['total_medals'].sum()}, medals={len(medals)}"
     )
@@ -410,13 +422,32 @@ def validate_outputs(
         f"Awarded athlete sum {medals['num_athletes_awarded'].sum()} != {audit_summary['medallists_rows']}"
     )
 
-    # Every non-null venue in schedules and results must have lat/lon coordinates
+    sch = main_tables["schedules"]
+    dur_non_null = sch["duration_minutes"].dropna()
+    assert int((dur_non_null <= 0).sum()) == 0, "schedules still has duration_minutes <= 0"
+    assert int(sch.loc[sch["is_cancelled"], "duration_minutes"].notna().sum()) == 0, (
+        "Cancelled schedules should have null duration_minutes"
+    )
+
+    res = main_tables["results"]
+    assert int(res["venue_backfilled"].sum()) == 667, (
+        f"Expected 667 backfilled result venues, got {int(res['venue_backfilled'].sum())}"
+    )
+    still_null = res[res["venue_canonical"].isna()]
+    assert len(still_null) == 36, f"Expected 36 null venue_canonical rows, got {len(still_null)}"
+    assert set(still_null["discipline_name"].unique()) == {"Modern Pentathlon"}, (
+        f"Unexpected disciplines with null venue_canonical: {still_null['discipline_name'].unique().tolist()}"
+    )
+    bad_irm = res["result_irm_clean"].isin(["DQ", "WD", "RT"]).sum()
+    assert int(bad_irm) == 0, f"Found {int(bad_irm)} un-harmonized IRM codes"
+
+    # Every row with non-null venue_canonical in schedules and results must have lat/lon coordinates
     for name in ("schedules", "results"):
         df = main_tables[name]
-        with_venue = df[df["venue_raw"].notna()]
+        with_venue = df[df["venue_canonical"].notna()]
         missing_coords = int((with_venue["latitude"].isna() | with_venue["longitude"].isna()).sum())
         if missing_coords > 0:
-            bad = sorted(with_venue[with_venue["latitude"].isna()]["venue_raw"].unique().tolist())
+            bad = sorted(with_venue[with_venue["latitude"].isna()]["venue_canonical"].unique().tolist())
             raise AssertionError(f"{name}: {missing_coords} rows missing coords for venues {bad}")
 
     # Sanity-check migrant birth rate for major NOCs (detect accidental string mismatches)
@@ -492,6 +523,29 @@ def generate_data_dictionary(
             f"`medals.csv` (**{disc['medals_csv_total']}** medals) vs. raw `medals_total.csv` "
             f"(**{disc['medals_total_csv_total']}** medals — missing Bronze medal)."
         )
+
+    lines.extend(
+        [
+            "",
+            "## Missing Values & Outlier Policy",
+            "",
+            "### Deterministic Fixes Applied",
+            f"- **Athlete identity backfill:** filled 3 missing `name_short`/`name_tv` from `name` and 3 missing `nationality_*` from `country_*`.",
+            f"- **Medal code backfill:** filled **{audit_summary['medals_code_backfilled']}** missing `medal_code` (`INA` Badminton Bronze → `3`).",
+            f"- **Single-venue backfill in `results`:** recovered **{audit_summary['results_venues_backfilled']}** of 703 missing venues deterministically (8 single-venue disciplines + Athletics Decathlon/Heptathlon → `Stade de France`), flagged via `venue_backfilled`.",
+            f"- **Schedule duration cleaning:** set **{audit_summary['schedules_zero_or_cancelled_duration_nulled']}** cancelled or zero-minute session durations to `NaN` (plus `is_cancelled` and `is_ceremony` flags).",
+            "- **IRM status harmonization:** mapped equivalent IOC codes into `result_irm_clean` (`DQ→DSQ`, `WD→WDR`, `RT→RET`).",
+            "- **Readable gender labels:** added `gender_label` (`M→Men`, `W→Women`, `X→Mixed`, `O→Open`) in `medals`, `schedules`, and `results`.",
+            "",
+            "### Structural Missing Values Kept as `NaN` (No Global Imputation)",
+            "- **`athletes.height_cm` (54.3% missing), `athletes.weight_kg` (97.2% missing), and optional bio text:** kept as `NaN` with explicit `has_height`, `has_weight`, `has_bio` flags so profile cards never display invented values and ML avoids train/test leakage. Impute inside an `sklearn` `Pipeline` in Step 3 (and do **not** use `weight_kg` as a raw ML feature).",
+            f"- **`results.venue_canonical` ({audit_summary['results_venues_still_null']} rows still `NaN`):** Modern Pentathlon overall multi-venue summaries spanning Château de Versailles and North Paris Arena — kept `NaN` rather than guessed.",
+            "",
+            "### Outlier Policy (Flag, Do Not Delete)",
+            f"- All **11,113** real Olympians are preserved (including extremes like `age` 12.0–69.7, `height_cm` 140–222, and the 3 `current=False` medallists).",
+            f"- Sport-relative z-scores (`age_zscore_in_sport`, `height_zscore_in_sport`) and flags highlight genuine extremes: **{audit_summary['athletes_age_extreme_count']}** athletes with `|age_z| >= 2.5` (`is_age_extreme`) and **{audit_summary['athletes_height_extreme_count']}** athletes with `|height_z| >= 2.5` (`is_height_extreme`).",
+        ]
+    )
 
     for section_title, table_map in (
         ("Main Tables", main_tables),

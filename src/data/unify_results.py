@@ -4,6 +4,30 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.data.clean import GENDER_CODE_MAP
+
+IRM_NORMALIZE_MAP: dict[str, str] = {
+    "DQ": "DSQ",
+    "WD": "WDR",
+    "RT": "RET",
+}
+
+SINGLE_VENUE_DISCIPLINES: dict[str, str] = {
+    "Artistic Gymnastics": "Bercy Arena",
+    "Artistic Swimming": "Aquatics Centre",
+    "Cycling Track": "Saint-Quentin-en-Yvelines Velodrome",
+    "Equestrian": "Château de Versailles",
+    "Golf": "Golf National",
+    "Rhythmic Gymnastics": "Porte de La Chapelle Arena",
+    "Sailing": "Marseille Marina",
+    "Sport Climbing": "Le Bourget Sport Climbing Venue",
+}
+
+STADE_DE_FRANCE_COMBINED_EVENTS: set[str] = {
+    "Men's Decathlon",
+    "Women's Heptathlon",
+}
+
 CORE_COLUMNS = [
     "date",
     "discipline_code",
@@ -14,6 +38,7 @@ CORE_COLUMNS = [
     "stage",
     "stage_code",
     "gender",
+    "gender_label",
     "participant_code",
     "participant_name",
     "participant_type",
@@ -23,6 +48,7 @@ CORE_COLUMNS = [
     "continent",
     "venue_raw",
     "venue_canonical",
+    "venue_backfilled",
     "latitude",
     "longitude",
     "city",
@@ -33,6 +59,7 @@ CORE_COLUMNS = [
     "result_type",
     "result_WLT",
     "result_IRM",
+    "result_irm_clean",
     "result_diff",
     "qualification_mark",
     "start_order",
@@ -86,17 +113,37 @@ def unify_results(
     for col in results.select_dtypes(include=["object"]).columns:
         results[col] = results[col].astype("string").str.strip().replace({"": pd.NA, "nan": pd.NA, "None": pd.NA})
 
-    # Standardize venue names & attach coordinates
+    # Standardize venue names, backfill factually single-venue nulls, then attach coordinates
     results = results.rename(columns={"venue": "venue_raw"})
     results["venue_raw"] = results["venue_raw"].astype("string").str.strip()
     alias_map = dict(zip(venue_aliases["raw_venue"], venue_aliases["canonical_venue"]))
-    results["venue_canonical"] = results["venue_raw"].map(lambda v: alias_map.get(v, v) if pd.notna(v) else pd.NA)
+    venue_canonical = results["venue_raw"].map(
+        lambda v: alias_map.get(v, v) if pd.notna(v) else pd.NA
+    ).astype("string")
+
+    missing_venue = venue_canonical.isna()
+    inferred_single = results["discipline_name"].map(SINGLE_VENUE_DISCIPLINES).astype("string")
+    is_combined_athletics = (
+        (results["discipline_name"] == "Athletics")
+        & results["event_name"].isin(STADE_DE_FRANCE_COMBINED_EVENTS)
+    )
+    inferred_venue = inferred_single.where(~is_combined_athletics, "Stade de France")
+    can_backfill = missing_venue & inferred_venue.notna()
+    results["venue_canonical"] = venue_canonical.where(~can_backfill, inferred_venue).astype("string")
+    results["venue_backfilled"] = can_backfill.astype(bool)
+
     results = results.merge(
         venues_coords[["venue", "latitude", "longitude", "city", "region"]],
         left_on="venue_canonical",
         right_on="venue",
         how="left",
     ).drop(columns=["venue"])
+
+    # Readable gender label & harmonized IOC IRM status codes
+    results["gender_label"] = results["gender"].map(GENDER_CODE_MAP).astype("string")
+    results["result_irm_clean"] = results["result_IRM"].map(
+        lambda v: IRM_NORMALIZE_MAP.get(v, v) if pd.notna(v) else pd.NA
+    ).astype("string")
 
     # Attach ISO-3 and continent
     results = results.merge(
