@@ -284,10 +284,13 @@ def clean_schedules(raw_dir: Path) -> tuple[pd.DataFrame, int, int]:
     return df, dups_removed, duration_nulled
 
 
-def clean_secondary_tables(raw_dir: Path) -> dict[str, pd.DataFrame]:
-    """Clean the 5 secondary CSVs (teams, coaches, events, torch_route, technical_officials)."""
-    # teams
+def clean_secondary_tables(raw_dir: Path) -> tuple[dict[str, pd.DataFrame], int]:
+    """Clean the 5 secondary CSVs and filter out historical non-Paris-2024 teams."""
+    # teams (keep only active Paris 2024 teams; drop historical record-holding rows)
     teams = strip_object_columns(pd.read_csv(raw_dir / "teams.csv", low_memory=False))
+    before_teams = len(teams)
+    teams = teams[teams["current"].astype(bool)].reset_index(drop=True)
+    historical_teams_removed = before_teams - len(teams)
     teams["code"] = clean_code_series(teams["code"])
     for col in ("events", "athletes", "coaches", "athletes_codes", "coaches_codes"):
         if col in teams.columns:
@@ -328,10 +331,13 @@ def clean_secondary_tables(raw_dir: Path) -> dict[str, pd.DataFrame]:
         parsed = officials["disciplines"].map(parse_list_str)
         officials["disciplines"] = parsed.map(lambda xs: " | ".join(xs) if xs else pd.NA).astype("string")
 
-    return {
-        "teams": teams,
-        "coaches": coaches,
-        "events": events,
-        "torch_route": torch_route,
-        "technical_officials": officials,
-    }
+    return (
+        {
+            "teams": teams,
+            "coaches": coaches,
+            "events": events,
+            "torch_route": torch_route,
+            "technical_officials": officials,
+        },
+        historical_teams_removed,
+    )

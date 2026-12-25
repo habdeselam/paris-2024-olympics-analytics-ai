@@ -4,7 +4,7 @@ End-to-end Paris 2024 Olympic Summer Games analytics, machine learning, and Weig
 
 ## Execution Plan
 
-- [ ] Step 1: Data Cleaning & Enrichment
+- [x] Step 1: Data Cleaning & Enrichment
 - [ ] Step 2: Analysis & Reusable Visuals
 - [ ] Step 3: ML Modeling, Explainability & W&B MLOps
 - [ ] Step 4: Gradio App & Live Monitoring

@@ -325,7 +325,7 @@ def build_all_tables(
     medals_clean = clean_medals(raw_dir)
     medallists_clean = clean_medallists(raw_dir)
     schedules_clean, schedule_dups_removed, schedule_dur_nulled = clean_schedules(raw_dir)
-    secondary = clean_secondary_tables(raw_dir)
+    secondary, historical_teams_removed = clean_secondary_tables(raw_dir)
 
     known_participant_codes = set(athletes_clean["code"].dropna().astype(str)) | set(
         secondary["teams"]["code"].dropna().astype(str)
@@ -363,6 +363,8 @@ def build_all_tables(
     audit_summary: dict[str, Any] = {
         "schedule_dups_removed": schedule_dups_removed,
         "schedules_zero_or_cancelled_duration_nulled": schedule_dur_nulled,
+        "historical_teams_removed": historical_teams_removed,
+        "paris2024_teams_rows": len(secondary["teams"]),
         "medal_discrepancies": medal_discrepancies,
         "medals_code_backfilled": raw_medals_code_nulls,
         "medallists_rows": len(medallists_clean),
@@ -456,9 +458,16 @@ def validate_outputs(
         pct = float(row["migrant_birth_pct"])
         assert pct < 50.0, f"Suspiciously high migrant_birth_pct for {code}: {pct}%"
 
-    # Basic check on secondary tables
+    # Basic & integrity checks on secondary tables
     for name, df in secondary_tables.items():
         assert len(df) > 0, f"Secondary table {name} is empty"
+    teams_df = secondary_tables["teams"]
+    assert len(teams_df) == 1342, f"Expected 1,342 active Paris 2024 teams, got {len(teams_df)}"
+    assert bool(teams_df["current"].all()), "Found historical (current=False) rows in teams"
+    assert int(teams_df["continent"].isna().sum()) == 0, "teams has missing continent values"
+    assert int(secondary_tables["coaches"]["continent"].isna().sum()) == 0, (
+        "coaches has missing continent values"
+    )
 
 
 def _format_sample(series: pd.Series) -> str:
@@ -534,6 +543,7 @@ def generate_data_dictionary(
             f"- **Medal code backfill:** filled **{audit_summary['medals_code_backfilled']}** missing `medal_code` (`INA` Badminton Bronze → `3`).",
             f"- **Single-venue backfill in `results`:** recovered **{audit_summary['results_venues_backfilled']}** of 703 missing venues deterministically (8 single-venue disciplines + Athletics Decathlon/Heptathlon → `Stade de France`), flagged via `venue_backfilled`.",
             f"- **Schedule duration cleaning:** set **{audit_summary['schedules_zero_or_cancelled_duration_nulled']}** cancelled or zero-minute session durations to `NaN` (plus `is_cancelled` and `is_ceremony` flags).",
+            f"- **Historical teams removed:** filtered **{audit_summary['historical_teams_removed']}** non-Paris-2024 record-holding rows (`current=False`, incl. USSR/GDR/FRG/EUN/RUS) from `teams`, leaving **{audit_summary['paris2024_teams_rows']:,}** active Paris 2024 teams (`0` missing continents) and exact `countries.total_teams` / `athletes.team_count`.",
             "- **IRM status harmonization:** mapped equivalent IOC codes into `result_irm_clean` (`DQ→DSQ`, `WD→WDR`, `RT→RET`).",
             "- **Readable gender labels:** added `gender_label` (`M→Men`, `W→Women`, `X→Mixed`, `O→Open`) in `medals`, `schedules`, and `results`.",
             "",

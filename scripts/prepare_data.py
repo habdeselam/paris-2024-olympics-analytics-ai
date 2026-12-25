@@ -99,6 +99,8 @@ def _log_to_wandb(
             "data/schedules_duration_nulled": int(
                 audit_summary["schedules_zero_or_cancelled_duration_nulled"]
             ),
+            "data/historical_teams_removed": int(audit_summary["historical_teams_removed"]),
+            "data/paris2024_teams_rows": int(audit_summary["paris2024_teams_rows"]),
             "data/medals_code_backfilled": int(audit_summary["medals_code_backfilled"]),
             "data/results_venues_backfilled": int(audit_summary["results_venues_backfilled"]),
             "data/results_venues_still_null": int(audit_summary["results_venues_still_null"]),
@@ -134,6 +136,8 @@ def _log_to_wandb(
                 "main_tables": list(main_tables.keys()),
                 "total_parquet_mb": round(pq_total_mb, 3),
                 "medal_discrepancies": audit_summary["medal_discrepancies"],
+                "historical_teams_removed": int(audit_summary["historical_teams_removed"]),
+                "paris2024_teams_rows": int(audit_summary["paris2024_teams_rows"]),
                 "results_venues_backfilled": int(audit_summary["results_venues_backfilled"]),
                 "athletes_age_extreme_count": int(audit_summary["athletes_age_extreme_count"]),
                 "athletes_height_extreme_count": int(audit_summary["athletes_height_extreme_count"]),
@@ -159,12 +163,12 @@ def main() -> None:
     )
     parser.add_argument(
         "--run-name",
-        default="dataset-v2-deep-clean",
+        default="dataset-v3-step1-final",
         help="Explicit descriptive W&B run name (never auto-generated).",
     )
     parser.add_argument(
         "--artifact-alias",
-        default="v2-deep-clean",
+        default="v3-step1-final",
         help="Version alias for the W&B dataset artifact (paired with 'latest').",
     )
     args = parser.parse_args()
