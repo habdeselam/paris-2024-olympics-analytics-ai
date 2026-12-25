@@ -1,13 +1,13 @@
-"""Tab 1 Executive Overview: 5 compact KPI cards and 4 high-value Plotly visuals."""
+"""Tab 1 Executive Overview — Layout A (3-Panel Hero): KPIs, Standings, Daily/Format, Donut & Stars."""
 
 import html
 from typing import Any
 
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
 from src.analytics.filters import (
+    ALL_EVENT_FORMATS,
     ALL_MEDAL_TYPES,
     CONTINENT_COLORS,
     MEDAL_COLORS,
@@ -15,7 +15,11 @@ from src.analytics.filters import (
     extract_unique_pipe_values,
 )
 
-CHART_HEIGHT = 202
+FORMAT_COLORS: dict[str, str] = {
+    "Individual": "#0F5C6E",
+    "Team": "#1E293B",
+    "Pairs / Doubles": "#C59B27",
+}
 
 
 def _plural(count: int, singular: str, plural: str | None = None) -> str:
@@ -34,7 +38,7 @@ def _chart_title(headline: str) -> dict[str, Any]:
     )
 
 
-def _empty_figure(headline: str, message: str = "No data matches current filters") -> go.Figure:
+def _empty_figure(headline: str, height: int = 198, message: str = "No data matches current filters") -> go.Figure:
     fig = go.Figure()
     fig.add_annotation(
         text=message,
@@ -50,7 +54,7 @@ def _empty_figure(headline: str, message: str = "No data matches current filters
         template="plotly_white",
         xaxis=dict(visible=False),
         yaxis=dict(visible=False),
-        height=CHART_HEIGHT,
+        height=height,
         margin=dict(l=12, r=12, t=28, b=12),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
@@ -117,41 +121,11 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     events_sub = _plural(finished_sessions, "finished session")
 
     return [
-        {
-            "key": "athletes",
-            "title": "Athletes",
-            "value": n_athletes,
-            "value_fmt": f"{n_athletes:,}",
-            "subtitle": ath_sub,
-        },
-        {
-            "key": "countries",
-            "title": "Countries (NOCs)",
-            "value": n_countries,
-            "value_fmt": f"{n_countries:,}",
-            "subtitle": cty_sub,
-        },
-        {
-            "key": "medals",
-            "title": "Official Medals",
-            "value": n_medals,
-            "value_fmt": f"{n_medals:,}",
-            "subtitle": med_sub,
-        },
-        {
-            "key": "sports",
-            "title": "Sports",
-            "value": n_sports,
-            "value_fmt": f"{n_sports:,}",
-            "subtitle": sports_sub,
-        },
-        {
-            "key": "events",
-            "title": "Events",
-            "value": n_events,
-            "value_fmt": f"{n_events:,}",
-            "subtitle": events_sub,
-        },
+        {"key": "athletes", "title": "Athletes", "value": n_athletes, "value_fmt": f"{n_athletes:,}", "subtitle": ath_sub},
+        {"key": "countries", "title": "Countries (NOCs)", "value": n_countries, "value_fmt": f"{n_countries:,}", "subtitle": cty_sub},
+        {"key": "medals", "title": "Official Medals", "value": n_medals, "value_fmt": f"{n_medals:,}", "subtitle": med_sub},
+        {"key": "sports", "title": "Sports", "value": n_sports, "value_fmt": f"{n_sports:,}", "subtitle": sports_sub},
+        {"key": "events", "title": "Events", "value": n_events, "value_fmt": f"{n_events:,}", "subtitle": events_sub},
     ]
 
 
@@ -167,9 +141,6 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
     cards_html = []
     for kpi in kpis:
         accent = accent_colors.get(kpi["key"], PARIS_PALETTE["teal"])
-        title = html.escape(str(kpi["title"]))
-        value = html.escape(str(kpi["value_fmt"]))
-        subtitle = html.escape(str(kpi["subtitle"]))
         cards_html.append(
             f"""
             <div style="
@@ -177,7 +148,7 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
                 border: 1px solid #E2E8F0;
                 border-top: 2.5px solid {accent};
                 border-radius: 3px;
-                padding: 5px 10px 5px 10px;
+                padding: 5px 10px;
                 min-width: 0;
             ">
                 <div style="
@@ -190,7 +161,7 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
                     overflow: hidden;
                     text-overflow: ellipsis;
                     margin-bottom: 1px;
-                ">{title}</div>
+                ">{html.escape(str(kpi['title']))}</div>
                 <div style="
                     font-size: 19px;
                     font-weight: 700;
@@ -198,39 +169,34 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
                     color: #0F172A;
                     font-variant-numeric: tabular-nums;
                     margin-bottom: 2px;
-                ">{value}</div>
+                ">{html.escape(str(kpi['value_fmt']))}</div>
                 <div style="
                     font-size: 9.5px;
-                    font-weight: 400;
                     color: #64748B;
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
-                ">{subtitle}</div>
+                ">{html.escape(str(kpi['subtitle']))}</div>
             </div>
             """
         )
     return (
-        '<div style="'
-        "display: grid;"
-        "grid-template-columns: repeat(5, minmax(0, 1fr));"
-        "gap: 8px;"
-        "margin: 0;"
-        'font-family: Segoe UI, Inter, system-ui, sans-serif;">'
+        '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0;'
+        'font-family:Segoe UI,Inter,system-ui,sans-serif;">'
         + "".join(cards_html)
         + "</div>"
     )
 
 
 def plot_top_countries_medals(
-    filtered: dict[str, Any], top_n: int = 10, sort_by: str = "olympic"
+    filtered: dict[str, Any], top_n: int = 10, sort_by: str = "olympic", height: int = 414
 ) -> go.Figure:
-    """Top-Left: compact horizontal stacked bar of Top N medal standings."""
+    """Layout A Left Hero: Spacious Top 10 Medal Standings with full country names."""
     cty = filtered["countries_summary"]
     medalling = cty[cty["total_medals"] > 0].copy()
 
     if medalling.empty:
-        return _empty_figure("Top 10 Medal Standings", "No medals awarded in current selection")
+        return _empty_figure("Top 10 Medal Standings", height=height, message="No medals awarded in current selection")
 
     if sort_by == "total":
         medalling = medalling.sort_values(
@@ -245,8 +211,15 @@ def plot_top_countries_medals(
 
     top_df = medalling.head(top_n).copy().iloc[::-1]
     leader = medalling.iloc[0]
-    y_labels = [str(r.country_code) for r in top_df.itertuples(index=False)]
-    headline = f"Top {len(top_df)} Medal Standings — {leader['country_code']} #1 ({int(leader['total_medals']):,})"
+
+    def _short_country(name: str, code: str) -> str:
+        clean = str(name)
+        if len(clean) > 15:
+            clean = clean[:14].rstrip() + "…"
+        return f"{clean} ({code})"
+
+    y_labels = [_short_country(r.country, r.country_code) for r in top_df.itertuples(index=False)]
+    headline = f"Top {len(top_df)} Medal Standings — {leader['country']} #1 ({int(leader['total_medals']):,})"
 
     fig = go.Figure()
     for medal_label, col in (
@@ -258,6 +231,7 @@ def plot_top_countries_medals(
         customdata = list(
             zip(
                 top_df["country"].astype(str),
+                top_df["country_code"].astype(str),
                 top_df["medal_rank"].fillna(0).astype(int),
                 top_df["total_medals"].astype(int),
                 top_df["total_athletes"].astype(int),
@@ -270,12 +244,12 @@ def plot_top_countries_medals(
                 y=y_labels,
                 x=top_df[col].astype(int),
                 orientation="h",
-                marker=dict(color=MEDAL_COLORS[medal_label], line=dict(color="#FFFFFF", width=0.4)),
+                marker=dict(color=MEDAL_COLORS[medal_label], line=dict(color="#FFFFFF", width=0.6)),
                 customdata=customdata,
                 hovertemplate=(
-                    "<b>%{customdata[0]} (%{y})</b><br>"
-                    f"{short}: " + "%{x:,} · Total: %{customdata[2]:,} (#%{customdata[1]})<br>"
-                    "Athletes: %{customdata[3]:,} · Rate: %{customdata[4]:.3f}/ath"
+                    "<b>%{customdata[0]} (%{customdata[1]})</b><br>"
+                    f"{short}: " + "%{x:,} · Total: %{customdata[3]:,} (#%{customdata[2]})<br>"
+                    "Athletes: %{customdata[4]:,} · Rate: %{customdata[5]:.3f}/athlete"
                     "<extra></extra>"
                 ),
             )
@@ -284,12 +258,12 @@ def plot_top_countries_medals(
     max_total = int(top_df["total_medals"].max())
     fig.add_trace(
         go.Scatter(
-            x=top_df["total_medals"].astype(int) + max(max_total * 0.018, 0.15),
+            x=top_df["total_medals"].astype(int) + max(max_total * 0.02, 0.15),
             y=y_labels,
             mode="text",
-            text=[f"{int(t)}" for t in top_df["total_medals"]],
+            text=[f"<b>{int(t)}</b>" for t in top_df["total_medals"]],
             textposition="middle right",
-            textfont=dict(size=8.8, color="#334155"),
+            textfont=dict(size=9.5, color="#1E293B"),
             showlegend=False,
             hoverinfo="skip",
         )
@@ -297,31 +271,32 @@ def plot_top_countries_medals(
 
     fig.update_layout(
         barmode="stack",
+        bargap=0.28,
         title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(
             title="",
-            range=[0, max_total * 1.13 + 0.5],
+            range=[0, max_total * 1.15 + 0.6],
             gridcolor="#EEF2F6",
             zeroline=False,
-            tickfont=dict(size=8.8, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
         yaxis=dict(
             title="",
             showgrid=False,
-            tickfont=dict(size=8.8, color="#334155"),
+            tickfont=dict(size=9.5, color="#1E293B"),
+            automargin=True,
         ),
         legend=dict(
             orientation="h",
             yanchor="bottom",
-            y=0.01,
-            xanchor="right",
-            x=0.99,
-            bgcolor="rgba(255,255,255,0.85)",
-            font=dict(size=8.5, color="#475569"),
+            y=-0.09,
+            xanchor="center",
+            x=0.5,
+            font=dict(size=9.5, color="#475569"),
         ),
-        height=CHART_HEIGHT,
-        margin=dict(l=34, r=18, t=28, b=18),
+        height=height,
+        margin=dict(l=8, r=20, t=34, b=36),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
@@ -329,117 +304,160 @@ def plot_top_countries_medals(
     return fig
 
 
-def plot_delegation_efficiency(filtered: dict[str, Any]) -> go.Figure:
-    """Top-Right: Delegation Size vs. Medals Won bubble quadrant by continent."""
-    cty = filtered["countries_summary"]
-    medalling = cty[(cty["total_medals"] > 0) & (cty["total_athletes"] > 0)].copy()
+def plot_daily_medals_or_format(
+    filtered: dict[str, Any], mode: str = "daily", height: int = 198
+) -> go.Figure:
+    """Layout A Top-Right: Daily Medals Awarded (#5) OR Solo vs. Team Format Mix (#8)."""
+    med = filtered["medals"]
+    if med.empty:
+        title = "Daily Medals Awarded" if mode == "daily" else "Solo vs. Team Medal Split"
+        return _empty_figure(title, height=height)
 
-    if medalling.empty:
-        return _empty_figure("Delegation Efficiency — Medals vs. Athletes", "No medalling NOCs in current selection")
+    if mode == "format":
+        cty = filtered["countries_summary"]
+        top_nocs = cty[cty["total_medals"] > 0].head(8)["country_code"].astype(str).tolist()
+        sub = med[med["country_code"].isin(top_nocs)]
+        if sub.empty:
+            return _empty_figure("Solo vs. Team Medal Split", height=height)
 
-    total_ath = float(medalling["total_athletes"].sum())
-    total_med = float(medalling["total_medals"].sum())
-    avg_rate = total_med / total_ath if total_ath > 0 else 0.0
-    max_x = float(medalling["total_athletes"].max())
+        pivot = (
+            sub.pivot_table(
+                index="country_code",
+                columns="event_format",
+                values="medal_type",
+                aggfunc="count",
+                fill_value=0,
+            )
+            .reindex(top_nocs)
+            .iloc[::-1]
+        )
+        totals = pivot.sum(axis=1).replace(0, 1)
+        pct_df = pivot.div(totals, axis=0) * 100.0
+        y_labels = [str(c) for c in pivot.index.tolist()]
 
-    # Choose up to 8 smart labels: top 5 by medals + top 3 efficiency leaders (athletes >= 15)
-    top_med_codes = set(medalling.nlargest(5, "total_medals")["country_code"].astype(str))
-    eff_pool = medalling[medalling["total_athletes"] >= 15]
-    if eff_pool.empty:
-        eff_pool = medalling
-    top_eff_codes = set(eff_pool.nlargest(3, "medals_per_athlete")["country_code"].astype(str))
-    label_codes = top_med_codes | top_eff_codes
+        fig = go.Figure()
+        for fmt in ALL_EVENT_FORMATS:
+            if fmt not in pivot.columns or pivot[fmt].sum() == 0:
+                continue
+            raw_vals = pivot[fmt].astype(int).tolist()
+            pct_vals = pct_df[fmt].round(1).tolist()
+            fig.add_trace(
+                go.Bar(
+                    name=fmt.replace("Pairs / Doubles", "Pairs"),
+                    y=y_labels,
+                    x=pct_vals,
+                    orientation="h",
+                    marker=dict(color=FORMAT_COLORS[fmt], line=dict(color="#FFFFFF", width=0.5)),
+                    customdata=list(zip(raw_vals, totals.astype(int).tolist())),
+                    hovertemplate=(
+                        "<b>%{y}</b> — " + fmt + "<br>"
+                        "%{x:.1f}% (%{customdata[0]} of %{customdata[1]} medals)<extra></extra>"
+                    ),
+                )
+            )
+        fig.update_layout(
+            barmode="stack",
+            bargap=0.26,
+            title=_chart_title(f"Solo vs. Team Share — Top {len(y_labels)} Nations (%)"),
+            template="plotly_white",
+            xaxis=dict(
+                range=[0, 100],
+                ticksuffix="%",
+                gridcolor="#EEF2F6",
+                tickfont=dict(size=8.8, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, tickfont=dict(size=9, color="#1E293B")),
+            legend=dict(
+                orientation="h",
+                yanchor="top",
+                y=-0.16,
+                xanchor="center",
+                x=0.5,
+                font=dict(size=8.6, color="#475569"),
+            ),
+            height=height,
+            margin=dict(l=38, r=14, t=30, b=36),
+            paper_bgcolor="#FFFFFF",
+            plot_bgcolor="#FFFFFF",
+            font=dict(family="Segoe UI, Inter, sans-serif"),
+        )
+        return fig
+
+    # Default: #5 Daily Medals Awarded (Jul 27 – Aug 11) with peak-day callout
+    dated = med[med["medal_date"].notna()].copy()
+    if dated.empty:
+        return _empty_figure("Daily Medals Awarded", height=height)
+
+    all_days = pd.date_range(dated["medal_date"].min(), dated["medal_date"].max(), freq="D")
+    pivot = (
+        dated.pivot_table(
+            index="medal_date",
+            columns="medal_type",
+            values="event",
+            aggfunc="count",
+            fill_value=0,
+        )
+        .reindex(all_days, fill_value=0)
+    )
+    day_totals = pivot.sum(axis=1)
+    peak_day = day_totals.idxmax()
+    peak_val = int(day_totals.max())
+    headline = f"Daily Medals Awarded — Peak: {peak_day.strftime('%b %d')} ({peak_val} medals)"
 
     fig = go.Figure()
-
-    # Expected baseline dashed line (overall medalling NOC conversion rate)
-    x_line = [0, max_x * 1.06]
-    y_line = [0, max_x * 1.06 * avg_rate]
-    fig.add_trace(
-        go.Scatter(
-            x=x_line,
-            y=y_line,
-            mode="lines",
-            name=f"Avg ({avg_rate:.2f}/ath)",
-            line=dict(color="#94A3B8", width=1.1, dash="dash"),
-            hoverinfo="skip",
+    for medal_label in ALL_MEDAL_TYPES:
+        vals = pivot[medal_label].astype(int).tolist() if medal_label in pivot.columns else [0] * len(all_days)
+        if sum(vals) == 0:
+            continue
+        short = medal_label.replace(" Medal", "")
+        fig.add_trace(
+            go.Bar(
+                name=short,
+                x=all_days,
+                y=vals,
+                marker=dict(color=MEDAL_COLORS[medal_label], line=dict(color="#FFFFFF", width=0.4)),
+                hovertemplate=f"<b>%{{x|%b %d}}</b><br>{short}: %{{y:,}}<extra></extra>",
+            )
         )
+
+    fig.add_annotation(
+        x=peak_day,
+        y=peak_val,
+        text=f"<b>{peak_val}</b>",
+        showarrow=False,
+        yshift=8,
+        font=dict(size=8.8, color="#0F172A"),
     )
 
-    for cont in sorted(medalling["continent"].dropna().unique().tolist()):
-        sub = medalling[medalling["continent"] == cont].copy()
-        color = CONTINENT_COLORS.get(cont, "#64748B")
-        sizes = np.clip(7.0 + np.sqrt(sub["gold"].astype(float)) * 3.1, 7.0, 26.0)
-        texts = [
-            str(c) if str(c) in label_codes else ""
-            for c in sub["country_code"]
-        ]
-        customdata = list(
-            zip(
-                sub["country"].astype(str),
-                sub["country_code"].astype(str),
-                sub["gold"].astype(int),
-                sub["silver"].astype(int),
-                sub["bronze"].astype(int),
-                sub["medals_per_athlete"].astype(float),
-            )
-        )
-        fig.add_trace(
-            go.Scatter(
-                x=sub["total_athletes"].astype(int),
-                y=sub["total_medals"].astype(int),
-                mode="markers+text",
-                name=cont.replace(" / Special", ""),
-                text=texts,
-                textposition="top center",
-                textfont=dict(size=8.2, color="#0F172A"),
-                marker=dict(
-                    size=sizes,
-                    color=color,
-                    opacity=0.82,
-                    line=dict(color="#FFFFFF", width=0.8),
-                ),
-                customdata=customdata,
-                hovertemplate=(
-                    "<b>%{customdata[0]} (%{customdata[1]})</b><br>"
-                    f"Continent: {cont}<br>"
-                    "Athletes: %{x:,} · Medals: %{y:,} "
-                    "(%{customdata[2]}G / %{customdata[3]}S / %{customdata[4]}B)<br>"
-                    "Efficiency: %{customdata[5]:.3f} medals/athlete"
-                    "<extra></extra>"
-                ),
-            )
-        )
-
     fig.update_layout(
-        title=_chart_title("Delegation Efficiency — Medals vs. Athletes Sent (size = Gold)"),
+        barmode="stack",
+        bargap=0.2,
+        title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(
-            title=dict(text="Athletes Sent", font=dict(size=9, color="#64748B")),
-            gridcolor="#EEF2F6",
-            zeroline=False,
-            rangemode="tozero",
-            tickfont=dict(size=8.8, color="#64748B"),
+            title="",
+            tickformat="%b %d",
+            showgrid=False,
+            linecolor="#CBD5E1",
+            tickfont=dict(size=8.5, color="#64748B"),
         ),
         yaxis=dict(
-            title=dict(text="Official Medals", font=dict(size=9, color="#64748B")),
+            title="",
+            range=[0, peak_val * 1.24 + 1],
             gridcolor="#EEF2F6",
             zeroline=False,
-            rangemode="tozero",
             tickfont=dict(size=8.8, color="#64748B"),
         ),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=0.99,
-            xanchor="left",
-            x=0.01,
-            bgcolor="rgba(255,255,255,0.8)",
-            font=dict(size=8.0, color="#475569"),
-            itemsizing="constant",
+            y=-0.19,
+            xanchor="center",
+            x=0.5,
+            font=dict(size=8.6, color="#475569"),
         ),
-        height=CHART_HEIGHT,
-        margin=dict(l=40, r=12, t=28, b=28),
+        height=height,
+        margin=dict(l=30, r=12, t=30, b=36),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
@@ -448,12 +466,12 @@ def plot_delegation_efficiency(filtered: dict[str, Any]) -> go.Figure:
 
 
 def plot_medal_distribution_donut(
-    filtered: dict[str, Any], mode: str = "tier"
+    filtered: dict[str, Any], mode: str = "tier", height: int = 198
 ) -> go.Figure:
-    """Bottom-Left: compact donut switchable between Medal Tier and Continent."""
+    """Layout A Bottom-Right-Left [Rubric]: Donut switchable across Tier / Continent / Format."""
     med = filtered["medals"]
     if med.empty:
-        return _empty_figure("Medal Distribution", "No medals match current selection")
+        return _empty_figure("Medal Share", height=height, message="No medals match selection")
 
     total = int(len(med))
     if mode == "continent":
@@ -461,15 +479,25 @@ def plot_medal_distribution_donut(
         labels = [str(c) for c in counts.index.tolist()]
         values = [int(v) for v in counts.values.tolist()]
         colors = [CONTINENT_COLORS.get(lbl, "#64748B") for lbl in labels]
-        short_labels = [lbl.replace(" / Special", "").replace("North America", "N. Amer").replace("South America", "S. Amer") for lbl in labels]
-        headline = "Medals by Continent"
+        short_labels = [
+            lbl.replace(" / Special", "").replace("North America", "N.Am").replace("South America", "S.Am")
+            for lbl in labels
+        ]
+        headline = "By Continent"
+    elif mode == "format":
+        counts = med["event_format"].value_counts()
+        raw_labels = [f for f in ALL_EVENT_FORMATS if counts.get(f, 0) > 0]
+        values = [int(counts[f]) for f in raw_labels]
+        colors = [FORMAT_COLORS[f] for f in raw_labels]
+        short_labels = [f.replace("Pairs / Doubles", "Pairs") for f in raw_labels]
+        headline = "By Format"
     else:
         counts = med["medal_type"].value_counts()
         raw_labels = [m for m in ALL_MEDAL_TYPES if counts.get(m, 0) > 0]
         values = [int(counts[m]) for m in raw_labels]
         colors = [MEDAL_COLORS[m] for m in raw_labels]
         short_labels = [m.replace(" Medal", "") for m in raw_labels]
-        headline = "Medal Share by Tier"
+        headline = "Medal Share"
 
     fig = go.Figure(
         data=[
@@ -481,18 +509,18 @@ def plot_medal_distribution_donut(
                 direction="clockwise",
                 marker=dict(colors=colors, line=dict(color="#FFFFFF", width=1.6)),
                 textinfo="percent",
-                textfont=dict(size=9.5, color="#FFFFFF"),
+                textfont=dict(size=9.2, color="#FFFFFF"),
                 insidetextorientation="horizontal",
                 hovertemplate="<b>%{label}</b><br>%{value:,} medals (%{percent})<extra></extra>",
             )
         ]
     )
     fig.add_annotation(
-        text=f"<b>{total:,}</b><br><span style='font-size:8.5px;color:#64748B'>Medals</span>",
+        text=f"<b>{total:,}</b><br><span style='font-size:8px;color:#64748B'>Medals</span>",
         x=0.5,
         y=0.5,
         showarrow=False,
-        font=dict(size=16, color="#0F172A"),
+        font=dict(size=15, color="#0F172A"),
     )
     fig.update_layout(
         title=_chart_title(headline),
@@ -501,120 +529,100 @@ def plot_medal_distribution_donut(
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.01,
+            y=-0.02,
             xanchor="center",
             x=0.5,
-            font=dict(size=8.2, color="#475569"),
+            font=dict(size=8.0, color="#475569"),
         ),
-        height=CHART_HEIGHT,
-        margin=dict(l=6, r=6, t=28, b=24),
+        height=height,
+        margin=dict(l=4, r=4, t=28, b=26),
         paper_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
     )
     return fig
 
 
-def plot_top_sports_medals(filtered: dict[str, Any], top_n: int = 12) -> go.Figure:
-    """Bottom-Right: Top N sports by official medals stacked by Women / Men / Mixed."""
-    med = filtered["medals"]
-    if med.empty:
-        return _empty_figure("Top Sports by Medals & Gender", "No medals in current selection")
-
-    df = med.copy()
-    df["gender_group"] = df["gender_label"].map(
-        {"Women": "Women", "Men": "Men", "Mixed": "Mixed / Open", "Open": "Mixed / Open"}
-    ).fillna("Mixed / Open")
-
-    totals = df["discipline"].value_counts()
-    top_sports = totals.head(top_n).index.tolist()
-    sub = df[df["discipline"].isin(top_sports)]
-
-    pivot = (
-        sub.pivot_table(
-            index="discipline",
-            columns="gender_group",
-            values="medal_type",
-            aggfunc="count",
-            fill_value=0,
-        )
-        .reindex(top_sports)
-    )
-    total_all = int(len(df))
-    headline = f"Top {len(top_sports)} Sports by Official Medals & Gender"
-
-    series_meta = [
-        ("Women", "#0F5C6E"),
-        ("Men", "#1E293B"),
-        ("Mixed / Open", "#C59B27"),
-    ]
-    short_names = [
-        s.replace("Artistic Gymnastics", "Art. Gymn.")
-        .replace("Rhythmic Gymnastics", "Rhy. Gymn.")
-        .replace("Trampoline Gymnastics", "Trampoline")
-        .replace("Cycling Track", "Cyc. Track")
-        .replace("Cycling Road", "Cyc. Road")
-        .replace("Canoe Sprint", "Canoe Spr.")
-        .replace("Canoe Slalom", "Canoe Slal.")
-        .replace("Weightlifting", "Weightlift.")
-        .replace("Table Tennis", "Table Ten.")
-        .replace("Beach Volleyball", "Beach VB")
-        for s in top_sports
-    ]
-
-    fig = go.Figure()
-    sport_totals = pivot.sum(axis=1).astype(int).tolist()
-    for label, color in series_meta:
-        vals = pivot[label].astype(int).tolist() if label in pivot.columns else [0] * len(top_sports)
-        if sum(vals) == 0:
-            continue
-        customdata = [
-            (sp, tot, round(tot / total_all * 100.0, 1) if total_all > 0 else 0.0)
-            for sp, tot in zip(top_sports, sport_totals)
-        ]
-        fig.add_trace(
-            go.Bar(
-                name=label,
-                x=short_names,
-                y=vals,
-                marker=dict(color=color, line=dict(color="#FFFFFF", width=0.4)),
-                customdata=customdata,
-                hovertemplate=(
-                    "<b>%{customdata[0]}</b><br>"
-                    f"{label}: " + "%{y:,}<br>"
-                    "Sport Total: %{customdata[1]:,} (%{customdata[2]:.1f}% of scope)"
-                    "<extra></extra>"
-                ),
-            )
+def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 6) -> str:
+    """Layout A Bottom-Right-Right: Compact Power BI Top Multi-Medal Stars leaderboard."""
+    am = filtered["athlete_medals"]
+    if am.empty:
+        return (
+            '<div class="stars-card">'
+            '<div class="stars-title">Top Multi-Medal Stars</div>'
+            '<div style="font-size:10.5px;color:#64748B;padding:20px 0;text-align:center;">'
+            "No medallists match the current slicer selection."
+            "</div></div>"
         )
 
-    fig.update_layout(
-        barmode="stack",
-        title=_chart_title(headline),
-        template="plotly_white",
-        xaxis=dict(
-            title="",
-            tickangle=-24,
-            tickfont=dict(size=8.4, color="#334155"),
-            showgrid=False,
-        ),
-        yaxis=dict(
-            title="",
-            gridcolor="#EEF2F6",
-            zeroline=False,
-            tickfont=dict(size=8.8, color="#64748B"),
-        ),
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=0.97,
-            xanchor="right",
-            x=1.0,
-            font=dict(size=8.5, color="#475569"),
-        ),
-        height=CHART_HEIGHT,
-        margin=dict(l=30, r=10, t=28, b=46),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family="Segoe UI, Inter, sans-serif"),
+    agg = (
+        am.assign(
+            gold=(am["medal_type"] == "Gold Medal").astype(int),
+            silver=(am["medal_type"] == "Silver Medal").astype(int),
+            bronze=(am["medal_type"] == "Bronze Medal").astype(int),
+        )
+        .groupby(["athlete_code", "name", "country_code", "primary_discipline"], as_index=False)
+        .agg(
+            gold=("gold", "sum"),
+            silver=("silver", "sum"),
+            bronze=("bronze", "sum"),
+            total=("medal_type", "size"),
+        )
+        .sort_values(
+            ["total", "gold", "silver", "bronze", "name"],
+            ascending=[False, False, False, False, True],
+        )
+        .head(top_n)
     )
-    return fig
+
+    rows_html = []
+    for rank, r in enumerate(agg.itertuples(index=False), start=1):
+        name = html.escape(str(r.name))
+        if len(name) > 19:
+            name = name[:18].rstrip() + "…"
+        sport = (
+            str(r.primary_discipline)
+            .replace("Artistic Gymnastics", "Art. Gymn.")
+            .replace("Rhythmic Gymnastics", "Rhy. Gymn.")
+            .replace("Trampoline Gymnastics", "Trampoline")
+            .replace("Cycling Track", "Cyc. Track")
+            .replace("Canoe Sprint", "Canoe Spr.")
+            .replace("Table Tennis", "Table Ten.")
+        )
+        rows_html.append(
+            f"""
+            <tr>
+                <td class="num muted">{rank}</td>
+                <td class="ath-name">{name}</td>
+                <td class="noc">{html.escape(str(r.country_code))}</td>
+                <td class="sport">{html.escape(sport)}</td>
+                <td class="num"><span class="m-pill m-g">{int(r.gold)}</span></td>
+                <td class="num"><span class="m-pill m-s">{int(r.silver)}</span></td>
+                <td class="num"><span class="m-pill m-b">{int(r.bronze)}</span></td>
+                <td class="num tot">{int(r.total)}</td>
+            </tr>
+            """
+        )
+
+    return f"""
+    <div class="stars-card">
+        <div class="stars-head">
+            <span class="stars-title">Top Multi-Medal Stars</span>
+            <span class="stars-sub">Athlete-level medals</span>
+        </div>
+        <table class="stars-table">
+            <thead>
+                <tr>
+                    <th class="num">#</th>
+                    <th>Athlete</th>
+                    <th>NOC</th>
+                    <th>Sport</th>
+                    <th class="num">G</th>
+                    <th class="num">S</th>
+                    <th class="num">B</th>
+                    <th class="num">Tot</th>
+                </tr>
+            </thead>
+            <tbody>{"".join(rows_html)}</tbody>
+        </table>
+    </div>
+    """

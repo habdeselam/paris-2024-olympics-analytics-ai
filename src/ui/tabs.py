@@ -12,11 +12,11 @@ from src.analytics.filters import (
 )
 from src.analytics.overview import (
     compute_overview_kpis,
-    plot_delegation_efficiency,
+    plot_daily_medals_or_format,
     plot_medal_distribution_donut,
     plot_top_countries_medals,
-    plot_top_sports_medals,
     render_kpi_cards_html,
+    render_top_stars_table_html,
 )
 from src.ui.theme import (
     build_page_header_html,
@@ -169,9 +169,10 @@ def build_overview_update(
     genders: list[str] | None,
     medal_types: list[str] | None,
     sort_by: str,
+    top_right_mode: str,
     donut_mode: str,
-) -> tuple[str, str, go.Figure, go.Figure, go.Figure, go.Figure]:
-    """Recompute scope pill, 5 KPI cards, and 4 high-value Overview Bento charts."""
+) -> tuple[str, str, go.Figure, go.Figure, go.Figure, str]:
+    """Recompute scope pill, 5 KPI cards, and Layout A 3-panel hero visuals."""
     datasets = load_datasets()
     filtered = apply_global_filters(
         datasets,
@@ -186,12 +187,16 @@ def build_overview_update(
     header_html = build_page_header_html("Executive Overview", scope_label)
     kpi_html = render_kpi_cards_html(compute_overview_kpis(filtered))
     top_bar_fig = plot_top_countries_medals(
-        filtered, top_n=10, sort_by=sort_by or "olympic"
+        filtered, top_n=10, sort_by=sort_by or "olympic", height=414
     )
-    efficiency_fig = plot_delegation_efficiency(filtered)
-    donut_fig = plot_medal_distribution_donut(filtered, mode=donut_mode or "tier")
-    top_sports_fig = plot_top_sports_medals(filtered, top_n=12)
-    return header_html, kpi_html, top_bar_fig, efficiency_fig, donut_fig, top_sports_fig
+    top_right_fig = plot_daily_medals_or_format(
+        filtered, mode=top_right_mode or "daily", height=198
+    )
+    donut_fig = plot_medal_distribution_donut(
+        filtered, mode=donut_mode or "tier", height=198
+    )
+    stars_html = render_top_stars_table_html(filtered, top_n=6)
+    return header_html, kpi_html, top_bar_fig, top_right_fig, donut_fig, stars_html
 
 
 def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
@@ -272,15 +277,15 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    """Asymmetric 4-chart Bento grid + 5 compact KPI cards (zero scroll, zero overlap)."""
+    """Layout A (3-Panel Hero): 5 KPI cards + tall Standings + Daily/Format + Donut & Stars."""
     kpi_html = gr.HTML(
         value=render_kpi_cards_html(compute_overview_kpis(initial_filtered)),
         elem_classes=["kpi-row-wrap"],
     )
 
-    # Row 1: Top 10 Medal Standings (45%) + Delegation Efficiency Quadrant (55%)
-    with gr.Row(elem_classes=["viz-grid-row"]):
-        with gr.Column(scale=5, elem_classes=["viz-card"]):
+    with gr.Row(elem_classes=["hero-layout-row"]):
+        # Left Hero (44% width, full height): #1 Top 10 Medal Standings
+        with gr.Column(scale=5, elem_classes=["hero-left-col", "viz-card"]):
             sort_by = gr.Radio(
                 choices=[("Gold-First", "olympic"), ("Total", "total")],
                 value="olympic",
@@ -290,48 +295,64 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             )
             top_bar_plot = gr.Plot(
                 value=plot_top_countries_medals(
-                    initial_filtered, top_n=10, sort_by="olympic"
+                    initial_filtered, top_n=10, sort_by="olympic", height=414
                 ),
                 show_label=False,
                 container=False,
             )
-        with gr.Column(scale=6, elem_classes=["viz-card"]):
-            efficiency_plot = gr.Plot(
-                value=plot_delegation_efficiency(initial_filtered),
-                show_label=False,
-                container=False,
-            )
 
-    # Row 2: Medal Distribution Donut (33%) + Top 12 Sports by Medals & Gender (67%)
-    with gr.Row(elem_classes=["viz-grid-row"]):
-        with gr.Column(scale=4, elem_classes=["viz-card"]):
-            donut_mode = gr.Radio(
-                choices=[("Tier", "tier"), ("Continent", "continent")],
-                value="tier",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
-            )
-            donut_plot = gr.Plot(
-                value=plot_medal_distribution_donut(initial_filtered, mode="tier"),
-                show_label=False,
-                container=False,
-            )
-        with gr.Column(scale=8, elem_classes=["viz-card"]):
-            top_sports_plot = gr.Plot(
-                value=plot_top_sports_medals(initial_filtered, top_n=12),
-                show_label=False,
-                container=False,
-            )
+        # Right Stack (56% width): Top (#5 Daily / #8 Solo vs. Team) + Bottom (#4 Donut & #10 Stars)
+        with gr.Column(scale=7, elem_classes=["hero-right-col"]):
+            with gr.Column(elem_classes=["hero-right-top", "viz-card"]):
+                top_right_mode = gr.Radio(
+                    choices=[("Daily Pace", "daily"), ("Solo vs. Team", "format")],
+                    value="daily",
+                    show_label=False,
+                    container=False,
+                    elem_classes=["inline-sort-toggle"],
+                )
+                top_right_plot = gr.Plot(
+                    value=plot_daily_medals_or_format(
+                        initial_filtered, mode="daily", height=198
+                    ),
+                    show_label=False,
+                    container=False,
+                )
+
+            with gr.Row(elem_classes=["hero-right-bottom"]):
+                with gr.Column(scale=4, elem_classes=["viz-card"]):
+                    donut_mode = gr.Radio(
+                        choices=[
+                            ("Tier", "tier"),
+                            ("Continent", "continent"),
+                            ("Format", "format"),
+                        ],
+                        value="tier",
+                        show_label=False,
+                        container=False,
+                        elem_classes=["inline-sort-toggle"],
+                    )
+                    donut_plot = gr.Plot(
+                        value=plot_medal_distribution_donut(
+                            initial_filtered, mode="tier", height=198
+                        ),
+                        show_label=False,
+                        container=False,
+                    )
+                with gr.Column(scale=6, elem_classes=["viz-card"]):
+                    stars_html = gr.HTML(
+                        value=render_top_stars_table_html(initial_filtered, top_n=6)
+                    )
 
     return {
         "kpi_html": kpi_html,
         "sort_by": sort_by,
+        "top_right_mode": top_right_mode,
         "donut_mode": donut_mode,
         "top_bar_plot": top_bar_plot,
-        "efficiency_plot": efficiency_plot,
+        "top_right_plot": top_right_plot,
         "donut_plot": donut_plot,
-        "top_sports_plot": top_sports_plot,
+        "stars_html": stars_html,
     }
 
 

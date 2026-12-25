@@ -23,8 +23,8 @@ from src.ui.theme import CUSTOM_CSS, build_gradio_theme, build_page_header_html
 
 
 def _reset_and_refresh() -> tuple:
-    defaults = ([], [], [], [], [], list(ALL_MEDAL_TYPES), "olympic", "tier")
-    header_html, kpi_html, top_bar_fig, eff_fig, donut_fig, top_sports_fig = (
+    defaults = ([], [], [], [], [], list(ALL_MEDAL_TYPES), "olympic", "daily", "tier")
+    header_html, kpi_html, top_bar_fig, top_right_fig, donut_fig, stars_html = (
         build_overview_update(*defaults)
     )
     return (
@@ -32,9 +32,9 @@ def _reset_and_refresh() -> tuple:
         header_html,
         kpi_html,
         top_bar_fig,
-        eff_fig,
+        top_right_fig,
         donut_fig,
-        top_sports_fig,
+        stars_html,
     )
 
 
@@ -121,15 +121,16 @@ def build_app() -> gr.Blocks:
             filters["genders"],
             filters["medal_types"],
             overview["sort_by"],
+            overview["top_right_mode"],
             overview["donut_mode"],
         ]
         overview_outputs = [
             page_header,
             overview["kpi_html"],
             overview["top_bar_plot"],
-            overview["efficiency_plot"],
+            overview["top_right_plot"],
             overview["donut_plot"],
-            overview["top_sports_plot"],
+            overview["stars_html"],
         ]
 
         for component in filter_inputs:

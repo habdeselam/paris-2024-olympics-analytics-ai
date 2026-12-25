@@ -438,7 +438,154 @@ html, body {
     margin: 0 !important;
 }
 
-/* Slim inline chart toggles (top-right inside Standings & Donut cards) */
+/* Hide Plotly floating toolbar icons so they never clash with inline toggles */
+.viz-card .modebar,
+.viz-card .modebar-container {
+    display: none !important;
+}
+
+/* ---------- Layout A: 3-Panel Hero Grid ---------- */
+.hero-layout-row {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    gap: 8px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+}
+
+.hero-left-col {
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.hero-right-col {
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    min-height: 0 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.hero-right-top {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+
+.hero-right-bottom {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    gap: 8px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
+}
+
+/* ---------- Compact Power BI Top Multi-Medal Stars Table ---------- */
+.stars-card {
+    background: #FFFFFF;
+    padding: 4px 6px 2px 6px;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    font-family: "Segoe UI", Inter, sans-serif;
+}
+
+.stars-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 4px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #EEF2F6;
+}
+
+.stars-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #1E293B;
+}
+
+.stars-sub {
+    font-size: 8.8px;
+    color: #64748B;
+}
+
+.stars-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+    table-layout: fixed;
+}
+
+.stars-table th {
+    font-size: 8.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748B;
+    text-align: left;
+    padding: 2px 3px 4px 3px;
+    border-bottom: 1px solid #E2E8F0;
+}
+
+.stars-table th.num,
+.stars-table td.num {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.stars-table td {
+    padding: 4.5px 3px;
+    border-bottom: 1px solid #F1F5F9;
+    color: #1E293B;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stars-table th:nth-child(1) { width: 18px; }
+.stars-table th:nth-child(2) { width: 34%; }
+.stars-table th:nth-child(3) { width: 34px; }
+.stars-table th:nth-child(4) { width: 22%; }
+.stars-table th:nth-child(5),
+.stars-table th:nth-child(6),
+.stars-table th:nth-child(7) { width: 22px; }
+.stars-table th:nth-child(8) { width: 26px; }
+
+.stars-table td.ath-name { font-weight: 600; color: #0F172A; }
+.stars-table td.noc { font-weight: 600; color: #475569; font-size: 9px; }
+.stars-table td.sport { color: #64748B; font-size: 9px; }
+.stars-table td.muted { color: #94A3B8; }
+.stars-table td.tot { font-weight: 800; color: #0F172A; }
+
+.m-pill {
+    display: inline-block;
+    min-width: 15px;
+    padding: 0 3px;
+    border-radius: 2px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 15px;
+}
+
+.m-g { background: rgba(197, 155, 39, 0.16); color: #8A6A10; }
+.m-s { background: rgba(148, 163, 184, 0.22); color: #475569; }
+.m-b { background: rgba(161, 94, 43, 0.16); color: #7C4319; }
+
+/* Slim inline chart toggles (top-right inside Standings, Daily & Donut cards) */
 .inline-sort-toggle {
     position: absolute !important;
     top: 5px !important;

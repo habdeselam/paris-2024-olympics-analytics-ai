@@ -170,10 +170,45 @@ def load_datasets() -> dict[str, pd.DataFrame]:
         ath_formats_col.append(" | ".join(f for f in ALL_EVENT_FORMATS if f in fmts))
     athletes["event_formats"] = pd.Series(ath_formats_col, index=athletes.index, dtype="string")
 
+    # Precompute expanded athlete-level medal rows (for exact Top Multi-Medal Stars under ANY slicer)
+    team_members_map: dict[str, list[str]] = {}
+    for row in teams.itertuples(index=False):
+        if pd.notna(row.athletes_codes):
+            team_members_map[str(row.code)] = [
+                c.strip() for c in str(row.athletes_codes).split(" | ") if c.strip()
+            ]
+    ath_meta_map = athletes.set_index(athletes["code"].astype(str))[
+        ["name", "primary_discipline", "age_group", "country_code"]
+    ].to_dict("index")
+    expanded_rows: list[dict[str, Any]] = []
+    for row in medals.itertuples(index=False):
+        m_code = str(row.code)
+        members = [m_code] if row.event_format == "Individual" else team_members_map.get(m_code, [])
+        for a_code in members:
+            meta = ath_meta_map.get(a_code)
+            if not meta:
+                continue
+            expanded_rows.append(
+                {
+                    "athlete_code": a_code,
+                    "name": meta["name"],
+                    "country_code": str(row.country_code),
+                    "continent": str(row.continent),
+                    "discipline": str(row.discipline),
+                    "primary_discipline": str(meta["primary_discipline"]),
+                    "gender_label": str(row.gender_label),
+                    "event_format": str(row.event_format),
+                    "age_group": str(meta["age_group"]) if pd.notna(meta["age_group"]) else pd.NA,
+                    "medal_type": str(row.medal_type),
+                }
+            )
+    athlete_medals = pd.DataFrame(expanded_rows)
+
     return {
         "athletes": athletes,
         "countries": countries,
         "medals": medals,
+        "athlete_medals": athlete_medals,
         "schedules": schedules,
         "results": results,
         "events": events,
@@ -440,6 +475,23 @@ def apply_global_filters(
         med = med[med["age_group"].isin(selected_ages)]
     med = med[med["medal_type"].isin(active_medals)].copy()
 
+    # Expanded athlete-level medals (for Top Multi-Medal Stars accuracy under all slicers)
+    am = datasets["athlete_medals"]
+    if not am.empty:
+        if noc_set is not None:
+            am = am[am["country_code"].isin(noc_set)]
+        if selected_sports:
+            am = am[am["discipline"].isin(selected_sports)]
+        if gender_labels is not None:
+            am = am[am["gender_label"].isin(gender_labels)]
+        if format_filtered:
+            am = am[am["event_format"].isin(selected_formats)]
+        if age_filtered:
+            am = am[am["age_group"].isin(selected_ages)]
+        am = am[am["medal_type"].isin(active_medals)].copy()
+    else:
+        am = am.copy()
+
     # Teams
     teams = datasets["teams"]
     if noc_set is not None:
@@ -513,6 +565,7 @@ def apply_global_filters(
         "athletes": ath,
         "countries_summary": countries_summary,
         "medals": med,
+        "athlete_medals": am,
         "schedules": sch,
         "results": res,
         "events": events,
