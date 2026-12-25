@@ -1,7 +1,9 @@
-"""Run Step 1 data cleaning, enrichment, validation, and export pipeline."""
+"""Run Step 1 data cleaning, enrichment, validation, export, and optional W&B logging."""
 
+import argparse
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 if str(ROOT_DIR) not in sys.path:
@@ -24,24 +26,129 @@ def _export_tables(
     parquet_dir: Path,
     csv_dir: Path,
     label: str,
-) -> None:
+) -> list[dict[str, Any]]:
     parquet_dir.mkdir(parents=True, exist_ok=True)
     csv_dir.mkdir(parents=True, exist_ok=True)
+    inventory: list[dict[str, Any]] = []
 
     for name, df in tables.items():
         pq_path = parquet_dir / f"{name}.parquet"
         csv_path = csv_dir / f"{name}.csv"
         df.to_parquet(pq_path, index=False)
         df.to_csv(csv_path, index=False, encoding="utf-8-sig")
-        pq_kb = pq_path.stat().st_size / 1024
-        csv_kb = csv_path.stat().st_size / 1024
+        pq_kb = round(pq_path.stat().st_size / 1024, 1)
+        csv_kb = round(csv_path.stat().st_size / 1024, 1)
         print(
             f"  [{label:9s}] {name:20s} {len(df):6,d} rows x {len(df.columns):2d} cols "
             f"| parquet={pq_kb:7.1f} KB | csv={csv_kb:8.1f} KB"
         )
+        inventory.append(
+            {
+                "tier": label,
+                "table_name": name,
+                "rows": int(len(df)),
+                "cols": int(len(df.columns)),
+                "parquet_kb": pq_kb,
+                "csv_kb": csv_kb,
+            }
+        )
+    return inventory
+
+
+def _log_to_wandb(
+    run_name: str,
+    main_tables: dict[str, pd.DataFrame],
+    inventory: list[dict[str, Any]],
+    audit_summary: dict[str, Any],
+    dict_path: Path,
+    pq_total_mb: float,
+) -> None:
+    import wandb
+
+    from src.mlops.wandb_registry import init_named_run, log_dataset_artifact
+
+    config = {
+        "pipeline": "step1-data-cleaning-enrichment",
+        "source_dataset": "piterfm/paris-2024-olympic-summer-games",
+        "raw_csv_count": 58,
+        "main_table_count": len(main_tables),
+        "secondary_table_count": len(inventory) - len(main_tables),
+        "skipped_raw_files": ["schedules_preliminary.csv"],
+        "output_formats": ["parquet", "csv"],
+    }
+    run = init_named_run(
+        name=run_name,
+        job_type="dataset-build",
+        group="step1-data-pipeline",
+        tags=["step1", "dataset", "paris-2024", "parquet"],
+        config=config,
+        notes="Consolidated 58 raw Paris 2024 Kaggle CSVs into 10 cleaned & validated Parquet/CSV tables.",
+    )
+    try:
+        metrics = {
+            "data/athletes_rows": int(len(main_tables["athletes"])),
+            "data/countries_rows": int(len(main_tables["countries"])),
+            "data/medals_rows": int(len(main_tables["medals"])),
+            "data/schedules_rows": int(len(main_tables["schedules"])),
+            "data/results_rows": int(len(main_tables["results"])),
+            "data/total_parquet_mb": round(pq_total_mb, 3),
+            "data/schedule_dups_removed": int(audit_summary["schedule_dups_removed"]),
+            "data/venue_aliases_applied": int(audit_summary["venue_aliases_applied"]),
+            "data/noc_geo_count": int(audit_summary["noc_geo_count"]),
+            "data/venues_coords_count": int(audit_summary["venues_coords_count"]),
+        }
+        table = wandb.Table(
+            columns=["tier", "table_name", "rows", "cols", "parquet_kb", "csv_kb"]
+        )
+        for item in inventory:
+            table.add_data(
+                item["tier"],
+                item["table_name"],
+                item["rows"],
+                item["cols"],
+                item["parquet_kb"],
+                item["csv_kb"],
+            )
+        run.log({**metrics, "data/table_inventory": table})
+
+        artifact = log_dataset_artifact(
+            run=run,
+            artifact_name="paris-2024-clean-dataset",
+            parquet_dir=PROCESSED_PARQUET_DIR,
+            external_dir=EXTERNAL_DATA_DIR,
+            data_dictionary_path=dict_path,
+            metadata={
+                "source": "piterfm/paris-2024-olympic-summer-games",
+                "main_tables": list(main_tables.keys()),
+                "total_parquet_mb": round(pq_total_mb, 3),
+                "medal_discrepancies": audit_summary["medal_discrepancies"],
+            },
+            description=(
+                "Cleaned & enriched Paris 2024 dataset: 5 main + 5 secondary Parquet tables, "
+                "3 external lookup CSVs (NOC geo, venue coords, venue aliases), and data dictionary."
+            ),
+            aliases=["latest", "v1-step1"],
+        )
+        print(f"\nW&B run URL: {run.url}")
+        print(f"W&B artifact logged: {artifact.name} (aliases: latest, v1-step1)")
+    finally:
+        run.finish()
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--log-wandb",
+        action="store_true",
+        help="Log metrics, table inventory, and cleaned dataset artifact to W&B.",
+    )
+    parser.add_argument(
+        "--run-name",
+        default="dataset-v1-build",
+        help="Explicit descriptive W&B run name (never auto-generated).",
+    )
+    args = parser.parse_args()
+
     print("Building cleaned & enriched Paris 2024 tables...")
     main_tables, secondary_tables, audit_summary = build_all_tables(
         RAW_DATA_DIR, EXTERNAL_DATA_DIR
@@ -51,12 +158,14 @@ def main() -> None:
     print("All validation assertions PASSED.")
 
     print("\nExporting tables (Parquet + UTF-8-SIG CSV):")
-    _export_tables(main_tables, PROCESSED_PARQUET_DIR, PROCESSED_CSV_DIR, "main")
-    _export_tables(
-        secondary_tables,
-        PROCESSED_PARQUET_DIR / "secondary",
-        PROCESSED_CSV_DIR / "secondary",
-        "secondary",
+    inventory = _export_tables(main_tables, PROCESSED_PARQUET_DIR, PROCESSED_CSV_DIR, "main")
+    inventory.extend(
+        _export_tables(
+            secondary_tables,
+            PROCESSED_PARQUET_DIR / "secondary",
+            PROCESSED_CSV_DIR / "secondary",
+            "secondary",
+        )
     )
 
     dict_path = PROCESSED_DATA_DIR / "data_dictionary.md"
@@ -74,6 +183,16 @@ def main() -> None:
     )
     if audit_summary["medal_discrepancies"]:
         print("Medal audit discrepancies:", audit_summary["medal_discrepancies"])
+
+    if args.log_wandb:
+        _log_to_wandb(
+            run_name=args.run_name,
+            main_tables=main_tables,
+            inventory=inventory,
+            audit_summary=audit_summary,
+            dict_path=dict_path,
+            pq_total_mb=pq_total_mb,
+        )
 
 
 if __name__ == "__main__":
