@@ -650,6 +650,299 @@ html, body {
     margin-top: 10px;
 }
 
+/* ---------- Tab 3: Athlete Search & Profile Card ---------- */
+.ath-search-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 6px !important;
+    margin: 2px 2px 4px 2px !important;
+    padding: 0 !important;
+    flex: 0 0 auto !important;
+}
+
+.ath-search-row .block,
+.ath-search-row .form {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-width: 0 !important;
+}
+
+.ath-search-box input,
+.ath-picker-dd .wrap-inner,
+.ath-picker-dd .wrap {
+    background: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 3px !important;
+    min-height: 26px !important;
+    max-height: 26px !important;
+    height: 26px !important;
+    font-size: 10.5px !important;
+    padding: 0 6px !important;
+    box-shadow: none !important;
+}
+
+.ath-card-wrap {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+
+.ath-card {
+    background: #FFFFFF;
+    padding: 4px 6px;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    overflow-y: auto;
+    font-family: "Segoe UI", Inter, sans-serif;
+}
+
+.ath-empty {
+    font-size: 11px;
+    color: #64748B;
+    text-align: center;
+    padding: 30px 10px;
+}
+
+.ath-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid #EEF2F6;
+    padding-bottom: 5px;
+}
+
+.ath-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 34px;
+    letter-spacing: 0.03em;
+}
+
+.ath-id {
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.ath-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0F172A;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ath-sub {
+    font-size: 9.5px;
+    color: #64748B;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ath-medals {
+    display: flex;
+    gap: 3px;
+    flex: 0 0 auto;
+}
+
+.ath-rank-badge {
+    font-size: 9px;
+    font-weight: 700;
+    color: #475569;
+    background: #F1F5F9;
+    border: 1px solid #E2E8F0;
+    border-radius: 2px;
+    padding: 1px 5px;
+    white-space: nowrap;
+}
+
+.ath-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+}
+
+.ath-pill {
+    font-size: 8.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 2px;
+    letter-spacing: 0.02em;
+}
+
+.ath-pill-warn { background: rgba(185, 28, 28, 0.12); color: #991B1B; }
+.ath-pill-teal { background: rgba(15, 92, 110, 0.12); color: #0F5C6E; }
+.ath-pill-slate { background: #F1F5F9; color: #334155; }
+
+.ath-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+}
+
+.ath-meta-item {
+    min-width: 0;
+}
+
+.ath-meta-lbl {
+    font-size: 8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748B;
+    line-height: 1.1;
+}
+
+.ath-meta-val {
+    font-size: 9.8px;
+    color: #0F172A;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ath-bio {
+    margin-top: auto;
+    font-size: 9px;
+    line-height: 1.32;
+    color: #334155;
+    background: #F8FAFC;
+    border-left: 2.5px solid #0F5C6E;
+    padding: 4px 6px;
+}
+
+.ath-bio-lbl {
+    font-weight: 700;
+    color: #0F5C6E;
+}
+
+/* ---------- Tab 4: Stage Results Drill-Down Table ---------- */
+.results-card {
+    background: #FFFFFF;
+    padding: 4px 6px 2px 6px;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    font-family: "Segoe UI", Inter, sans-serif;
+}
+
+.results-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 3px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #EEF2F6;
+    padding-right: 175px;
+}
+
+.results-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #1E293B;
+    white-space: nowrap;
+}
+
+.results-sub {
+    font-size: 8.8px;
+    color: #64748B;
+    white-space: nowrap;
+}
+
+.results-scroll {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    max-height: 168px;
+}
+
+.results-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.2px;
+    table-layout: fixed;
+}
+
+.results-table thead th {
+    position: sticky;
+    top: 0;
+    background: #FFFFFF;
+    font-size: 8px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748B;
+    text-align: left;
+    padding: 2px 3px 3px 3px;
+    border-bottom: 1px solid #E2E8F0;
+    z-index: 2;
+}
+
+.results-table th.num,
+.results-table td.num {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.results-table td {
+    padding: 2.8px 3px;
+    border-bottom: 1px solid #F1F5F9;
+    color: #1E293B;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.results-table th:nth-child(1) { width: 14%; }
+.results-table th:nth-child(2) { width: 17%; }
+.results-table th:nth-child(3) { width: 13%; }
+.results-table th:nth-child(4) { width: 22%; }
+.results-table th:nth-child(5) { width: 34px; }
+.results-table th:nth-child(6) { width: 34px; }
+.results-table th:nth-child(7) { width: 11%; }
+.results-table th:nth-child(8) { width: 36px; }
+
+.results-table td.r-sport { font-weight: 600; color: #0F5C6E; }
+.results-table td.r-part { font-weight: 600; color: #0F172A; }
+.results-table td.r-noc { font-weight: 600; color: #475569; font-size: 8.6px; }
+.results-table td.r-muted, .r-muted { color: #94A3B8; }
+
+.r-pill {
+    display: inline-block;
+    min-width: 18px;
+    padding: 0 3px;
+    border-radius: 2px;
+    font-size: 8px;
+    font-weight: 700;
+    line-height: 13px;
+}
+
+.r-g { background: rgba(197, 155, 39, 0.18); color: #8A6A10; }
+.r-s { background: rgba(148, 163, 184, 0.24); color: #475569; }
+.r-b { background: rgba(161, 94, 43, 0.18); color: #7C4319; }
+.r-w { background: rgba(15, 92, 110, 0.14); color: #0F5C6E; }
+.r-irm { background: rgba(185, 28, 28, 0.14); color: #991B1B; }
+.r-q { background: rgba(30, 41, 59, 0.12); color: #1E293B; }
+
 footer {
     display: none !important;
 }
