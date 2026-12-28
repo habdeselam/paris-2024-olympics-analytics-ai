@@ -83,6 +83,12 @@ COUNTRY_SUMMARY_COLUMNS: list[str] = [
     "avg_age",
     "median_age",
     "medals_per_athlete",
+    "num_sports",
+    "total_coaches",
+    "total_teams",
+    "migrant_birth_count",
+    "migrant_birth_pct",
+    "athletes_per_medal",
 ]
 
 
@@ -99,6 +105,7 @@ def load_datasets() -> dict[str, pd.DataFrame]:
     events = pd.read_parquet(sec / "events.parquet")
     teams = pd.read_parquet(sec / "teams.parquet")
     coaches = pd.read_parquet(sec / "coaches.parquet")
+    technical_officials = pd.read_parquet(sec / "technical_officials.parquet")
     torch_route = pd.read_parquet(sec / "torch_route.parquet")
     venues_coords = pd.read_csv(EXTERNAL_DATA_DIR / "venues_coords.csv")
 
@@ -214,6 +221,7 @@ def load_datasets() -> dict[str, pd.DataFrame]:
         "events": events,
         "teams": teams,
         "coaches": coaches,
+        "technical_officials": technical_officials,
         "torch_route": torch_route,
         "venues_coords": venues_coords,
     }
@@ -283,6 +291,8 @@ def _build_countries_summary(
     countries_meta: pd.DataFrame,
     athletes_f: pd.DataFrame,
     medals_f: pd.DataFrame,
+    coaches_f: pd.DataFrame | None = None,
+    teams_f: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     nocs = sorted(
         set(athletes_f["country_code"].dropna().astype(str).unique())
@@ -295,18 +305,30 @@ def _build_countries_summary(
     summary = countries_meta[countries_meta["country_code"].isin(nocs)][meta_cols].copy()
 
     if not athletes_f.empty:
-        ath_agg = athletes_f.groupby("country_code", as_index=False).agg(
+        is_mig = athletes_f["is_migrant_birth"].fillna(False).astype(bool)
+        mig_known = athletes_f["is_migrant_birth"].notna()
+        ath_work = athletes_f.assign(_is_mig=is_mig, _mig_known=mig_known)
+        ath_agg = ath_work.groupby("country_code", as_index=False).agg(
             total_athletes=("code", "size"),
             female_athletes=("gender", lambda s: int((s == "Female").sum())),
             male_athletes=("gender", lambda s: int((s == "Male").sum())),
             avg_age=("age", "mean"),
             median_age=("age", "median"),
+            num_sports=("disciplines", lambda s: len(extract_unique_pipe_values(s))),
+            migrant_birth_count=("_is_mig", "sum"),
+            _migrant_known_count=("_mig_known", "sum"),
         )
         ath_agg["female_pct"] = (
             ath_agg["female_athletes"] / ath_agg["total_athletes"] * 100.0
         ).round(1)
         ath_agg["avg_age"] = ath_agg["avg_age"].round(2)
         ath_agg["median_age"] = ath_agg["median_age"].round(1)
+        ath_agg["migrant_birth_pct"] = np.where(
+            ath_agg["_migrant_known_count"] > 0,
+            (ath_agg["migrant_birth_count"] / ath_agg["_migrant_known_count"] * 100.0).round(1),
+            np.nan,
+        )
+        ath_agg = ath_agg.drop(columns=["_migrant_known_count"])
         summary = summary.merge(ath_agg, on="country_code", how="left")
     else:
         summary["total_athletes"] = 0
@@ -315,8 +337,36 @@ def _build_countries_summary(
         summary["female_pct"] = np.nan
         summary["avg_age"] = np.nan
         summary["median_age"] = np.nan
+        summary["num_sports"] = 0
+        summary["migrant_birth_count"] = 0
+        summary["migrant_birth_pct"] = np.nan
 
-    for col in ("total_athletes", "female_athletes", "male_athletes"):
+    for col in (
+        "total_athletes",
+        "female_athletes",
+        "male_athletes",
+        "num_sports",
+        "migrant_birth_count",
+    ):
+        summary[col] = summary[col].fillna(0).astype("int64")
+
+    if coaches_f is not None and not coaches_f.empty:
+        c_agg = coaches_f.groupby("country_code", as_index=False).agg(
+            total_coaches=("code", "size")
+        )
+        summary = summary.merge(c_agg, on="country_code", how="left")
+    else:
+        summary["total_coaches"] = 0
+
+    if teams_f is not None and not teams_f.empty:
+        t_agg = teams_f.groupby("country_code", as_index=False).agg(
+            total_teams=("code", "size")
+        )
+        summary = summary.merge(t_agg, on="country_code", how="left")
+    else:
+        summary["total_teams"] = 0
+
+    for col in ("total_coaches", "total_teams"):
         summary[col] = summary[col].fillna(0).astype("int64")
 
     if not medals_f.empty:
@@ -348,6 +398,11 @@ def _build_countries_summary(
         summary["total_athletes"] > 0,
         (summary["total_medals"] / summary["total_athletes"]).round(4),
         0.0,
+    )
+    summary["athletes_per_medal"] = np.where(
+        summary["total_medals"] > 0,
+        (summary["total_athletes"] / summary["total_medals"]).round(2),
+        np.nan,
     )
 
     summary = summary.sort_values(
@@ -558,8 +613,38 @@ def apply_global_filters(
         events = events[ev_mask]
     events = events.copy()
 
+    # Coaches
+    coaches = datasets["coaches"]
+    if noc_set is not None:
+        coaches = coaches[coaches["country_code"].isin(noc_set)]
+    if selected_sports:
+        coaches = coaches[_matches_any_pipe_token(coaches["disciplines"], selected_sports)]
+    if gender_filtered and "Mixed / Open" not in selected_genders:
+        coach_genders: set[str] = set()
+        if "Women" in selected_genders:
+            coach_genders.add("Female")
+        if "Men" in selected_genders:
+            coach_genders.add("Male")
+        if coach_genders:
+            coaches = coaches[coaches["gender"].isin(coach_genders)]
+    coaches = coaches.copy()
+
+    # Technical officials
+    tech_off = datasets["technical_officials"]
+    if selected_sports:
+        tech_off = tech_off[_matches_any_pipe_token(tech_off["disciplines"], selected_sports)]
+    if gender_filtered and "Mixed / Open" not in selected_genders:
+        to_genders: set[str] = set()
+        if "Women" in selected_genders:
+            to_genders.add("Female")
+        if "Men" in selected_genders:
+            to_genders.add("Male")
+        if to_genders:
+            tech_off = tech_off[tech_off["gender"].isin(to_genders)]
+    tech_off = tech_off.copy()
+
     # Filtered countries summary
-    countries_summary = _build_countries_summary(countries_meta, ath, med)
+    countries_summary = _build_countries_summary(countries_meta, ath, med, coaches, teams)
 
     return {
         "athletes": ath,
@@ -570,11 +655,8 @@ def apply_global_filters(
         "results": res,
         "events": events,
         "teams": teams,
-        "coaches": (
-            datasets["coaches"][datasets["coaches"]["country_code"].isin(noc_set)].copy()
-            if noc_set is not None
-            else datasets["coaches"].copy()
-        ),
+        "coaches": coaches,
+        "technical_officials": tech_off,
         "torch_route": datasets["torch_route"].copy(),
         "venues_coords": datasets["venues_coords"].copy(),
         "active_filters": {

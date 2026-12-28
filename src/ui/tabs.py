@@ -10,6 +10,13 @@ from src.analytics.filters import (
     format_filter_badge,
     load_datasets,
 )
+from src.analytics.geography import (
+    compute_geography_kpis,
+    plot_continental_or_compare_or_migration,
+    plot_delegation_roi_scatter,
+    plot_medal_hierarchy,
+    plot_world_choropleth,
+)
 from src.analytics.overview import (
     compute_overview_kpis,
     plot_daily_medals_or_format,
@@ -24,7 +31,7 @@ from src.ui.theme import (
     build_sidebar_footer_html,
 )
 
-# Single source of truth for the left vertical navbar (2 sections, 6 pages)
+# Single source of truth for the left vertical navbar (2 sections, 7 pages)
 NAV_PAGES: list[dict[str, Any]] = [
     {
         "id": "analytics_overview",
@@ -38,40 +45,51 @@ NAV_PAGES: list[dict[str, Any]] = [
     {
         "id": "analytics_geography",
         "section": "Analytics",
-        "label": "Global & Continental",
-        "title": "Global & Continental",
+        "label": "Global & Delegation ROI",
+        "title": "Global & Delegation ROI",
         "show_filters": True,
-        "status_note": "Step 2 — src/analytics/geography.py",
-        "bullets": [
-            "Interactive World Choropleth (204 ISO-3 countries mapped)",
-            "Continent → Country → Sport medal hierarchy sunburst / treemap",
-            "Side-by-side comparison &amp; Athlete Talent Migration flow",
-        ],
+        "status_note": "Live",
+        "bullets": [],
     },
     {
         "id": "analytics_athletes",
         "section": "Analytics",
-        "label": "Athletes & Profiles",
-        "title": "Athletes & Profiles",
+        "label": "Athletes, Parity & Profiles",
+        "title": "Athletes, Parity & Profiles",
         "show_filters": True,
         "status_note": "Step 2 — src/analytics/athletes.py",
         "bullets": [
-            "Searchable Athlete Profile Card (NOC, age, height, coach, disciplines, medals)",
-            "Age &amp; height distributions by sport (violin / box plots)",
-            "Gender parity &amp; sport-relative extreme flags",
+            "Searchable Athlete Profile Card (bio, coach, events, z-score badges; zero NaN clutter)",
+            "Medallist vs. non-medallist drivers bridging directly into Step 3 ML",
+            "Age &amp; height distributions by sport with extreme-outlier flags",
+            "True gender parity across Athletes, Coaches &amp; Technical Officials",
+        ],
+    },
+    {
+        "id": "analytics_sports",
+        "section": "Analytics",
+        "label": "Sports, Teams & Results",
+        "title": "Sports, Teams & Results",
+        "show_filters": True,
+        "status_note": "Step 2 — src/analytics/sports.py",
+        "bullets": [
+            "Sport dominance &amp; concentration (Top-3 NOC share per sport)",
+            "Team vs. Individual ecosystem (roster size &amp; medal share)",
+            "Disruptions &amp; outcomes (DNF/DSQ/DNS IRM rates &amp; qualification marks)",
+            "Interactive event stage results drill-down (21,316 rows)",
         ],
     },
     {
         "id": "analytics_schedule",
         "section": "Analytics",
-        "label": "Arena & Schedule",
-        "title": "Arena & Schedule",
+        "label": "Venues & Schedule Ops",
+        "title": "Venues & Schedule Ops",
         "show_filters": True,
         "status_note": "Step 2 — src/analytics/schedule.py",
         "bullets": [
-            "Interactive schedule timeline / Gantt charts",
-            "All 35 geocoded Paris, France &amp; Tahiti venues map",
-            "73-stage Olympic Torch Relay route replay",
+            "All 35 geocoded venues map (Paris / Regional France / Tahiti toggle)",
+            "Competition schedule timeline / Gantt charts with medal sessions highlighted",
+            "Venue load &amp; daily peak heatmap plus cancelled-session audit",
         ],
     },
     {
@@ -138,14 +156,101 @@ def build_vertical_navbar() -> dict[str, gr.Button]:
     return buttons
 
 
-def make_page_switch_fn(target_page_id: str) -> Callable[[], tuple[Any, ...]]:
-    """Create callback switching flush-top title, slicer row visibility, page, and nav state."""
+def render_overview_outputs(
+    filtered: dict[str, Any],
+    sort_by: str = "olympic",
+    top_right_mode: str = "daily",
+    donut_mode: str = "tier",
+) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
+    """Render the 5 reactive outputs for Tab 1 Executive Overview."""
+    kpi_html = render_kpi_cards_html(compute_overview_kpis(filtered))
+    top_bar_fig = plot_top_countries_medals(
+        filtered, top_n=10, sort_by=sort_by or "olympic", height=414
+    )
+    top_right_fig = plot_daily_medals_or_format(
+        filtered, mode=top_right_mode or "daily", height=198
+    )
+    donut_fig = plot_medal_distribution_donut(
+        filtered, mode=donut_mode or "tier", height=198
+    )
+    stars_html = render_top_stars_table_html(filtered, top_n=6)
+    return kpi_html, top_bar_fig, top_right_fig, donut_fig, stars_html
+
+
+def render_geography_outputs(
+    filtered: dict[str, Any],
+    map_metric: str = "medals",
+    roi_scale: str = "log",
+    hier_mode: str = "treemap",
+    compare_mode: str = "continents",
+) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
+    """Render the 5 reactive outputs for Tab 2 Global & Delegation ROI."""
+    kpi_html = render_kpi_cards_html(compute_geography_kpis(filtered))
+    map_fig = plot_world_choropleth(
+        filtered, metric=map_metric or "medals", height=218
+    )
+    roi_fig = plot_delegation_roi_scatter(
+        filtered, scale=roi_scale or "log", height=218
+    )
+    hier_fig = plot_medal_hierarchy(
+        filtered, mode=hier_mode or "treemap", height=196
+    )
+    compare_fig = plot_continental_or_compare_or_migration(
+        filtered, mode=compare_mode or "continents", height=196
+    )
+    return kpi_html, map_fig, roi_fig, hier_fig, compare_fig
+
+
+def _apply_filters_from_inputs(
+    countries: list[str] | None,
+    sports: list[str] | None,
+    event_formats: list[str] | None,
+    age_groups: list[str] | None,
+    genders: list[str] | None,
+    medal_types: list[str] | None,
+) -> dict[str, Any]:
+    datasets = load_datasets()
+    return apply_global_filters(
+        datasets,
+        countries=countries or [],
+        sports=sports or [],
+        event_formats=event_formats or [],
+        age_groups=age_groups or [],
+        genders=genders or [],
+        medal_types=[] if medal_types is None else medal_types,
+    )
+
+
+def make_page_switch_fn(target_page_id: str) -> Callable[..., tuple[Any, ...]]:
+    """Create callback switching active page, header scope pill, slicers, nav state, and active tab charts."""
     if target_page_id not in NAV_PAGES_BY_ID:
         raise KeyError(f"Unknown navigation page id: {target_page_id}")
     target = NAV_PAGES_BY_ID[target_page_id]
 
-    def _switch() -> tuple[Any, ...]:
-        scope = "All Paris 2024" if target["show_filters"] else ""
+    def _switch(
+        countries: list[str] | None,
+        sports: list[str] | None,
+        event_formats: list[str] | None,
+        age_groups: list[str] | None,
+        genders: list[str] | None,
+        medal_types: list[str] | None,
+        sort_by: str,
+        top_right_mode: str,
+        donut_mode: str,
+        map_metric: str,
+        roi_scale: str,
+        hier_mode: str,
+        compare_mode: str,
+    ) -> tuple[Any, ...]:
+        if target["show_filters"]:
+            filtered = _apply_filters_from_inputs(
+                countries, sports, event_formats, age_groups, genders, medal_types
+            )
+            scope = format_filter_badge(filtered["active_filters"])
+        else:
+            filtered = None
+            scope = ""
+
         header_html = build_page_header_html(target["title"], scope)
         filter_vis = gr.update(visible=bool(target["show_filters"]))
         reset_vis = gr.update(visible=bool(target["show_filters"]))
@@ -156,7 +261,31 @@ def make_page_switch_fn(target_page_id: str) -> Callable[[], tuple[Any, ...]]:
             gr.update(variant=("primary" if p["id"] == target_page_id else "secondary"))
             for p in NAV_PAGES
         ]
-        return (header_html, filter_vis, reset_vis, *page_updates, *btn_updates)
+
+        if target_page_id == "analytics_overview" and filtered is not None:
+            ov_updates: tuple[Any, ...] = render_overview_outputs(
+                filtered, sort_by, top_right_mode, donut_mode
+            )
+            geo_updates: tuple[Any, ...] = tuple(gr.skip() for _ in range(5))
+        elif target_page_id == "analytics_geography" and filtered is not None:
+            ov_updates = tuple(gr.skip() for _ in range(5))
+            geo_updates = render_geography_outputs(
+                filtered, map_metric, roi_scale, hier_mode, compare_mode
+            )
+        else:
+            ov_updates = tuple(gr.skip() for _ in range(5))
+            geo_updates = tuple(gr.skip() for _ in range(5))
+
+        return (
+            target_page_id,
+            header_html,
+            filter_vis,
+            reset_vis,
+            *page_updates,
+            *btn_updates,
+            *ov_updates,
+            *geo_updates,
+        )
 
     return _switch
 
@@ -173,30 +302,119 @@ def build_overview_update(
     donut_mode: str,
 ) -> tuple[str, str, go.Figure, go.Figure, go.Figure, str]:
     """Recompute scope pill, 5 KPI cards, and Layout A 3-panel hero visuals."""
-    datasets = load_datasets()
-    filtered = apply_global_filters(
-        datasets,
-        countries=countries or [],
-        sports=sports or [],
-        event_formats=event_formats or [],
-        age_groups=age_groups or [],
-        genders=genders or [],
-        medal_types=[] if medal_types is None else medal_types,
+    filtered = _apply_filters_from_inputs(
+        countries, sports, event_formats, age_groups, genders, medal_types
     )
     scope_label = format_filter_badge(filtered["active_filters"])
     header_html = build_page_header_html("Executive Overview", scope_label)
-    kpi_html = render_kpi_cards_html(compute_overview_kpis(filtered))
-    top_bar_fig = plot_top_countries_medals(
-        filtered, top_n=10, sort_by=sort_by or "olympic", height=414
+    ov_outputs = render_overview_outputs(filtered, sort_by, top_right_mode, donut_mode)
+    return (header_html, *ov_outputs)
+
+
+def build_overview_local_update(
+    countries: list[str] | None,
+    sports: list[str] | None,
+    event_formats: list[str] | None,
+    age_groups: list[str] | None,
+    genders: list[str] | None,
+    medal_types: list[str] | None,
+    sort_by: str,
+    top_right_mode: str,
+    donut_mode: str,
+) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
+    """Refresh only Tab 1 visuals when an inline Tab 1 chart toggle changes."""
+    filtered = _apply_filters_from_inputs(
+        countries, sports, event_formats, age_groups, genders, medal_types
     )
-    top_right_fig = plot_daily_medals_or_format(
-        filtered, mode=top_right_mode or "daily", height=198
+    return render_overview_outputs(filtered, sort_by, top_right_mode, donut_mode)
+
+
+def build_geography_update(
+    countries: list[str] | None,
+    sports: list[str] | None,
+    event_formats: list[str] | None,
+    age_groups: list[str] | None,
+    genders: list[str] | None,
+    medal_types: list[str] | None,
+    map_metric: str,
+    roi_scale: str,
+    hier_mode: str,
+    compare_mode: str,
+) -> tuple[str, str, go.Figure, go.Figure, go.Figure, go.Figure]:
+    """Recompute scope pill, 5 KPI cards, and Tab 2 Global & Delegation ROI visuals."""
+    filtered = _apply_filters_from_inputs(
+        countries, sports, event_formats, age_groups, genders, medal_types
     )
-    donut_fig = plot_medal_distribution_donut(
-        filtered, mode=donut_mode or "tier", height=198
+    scope_label = format_filter_badge(filtered["active_filters"])
+    header_html = build_page_header_html("Global & Delegation ROI", scope_label)
+    geo_outputs = render_geography_outputs(
+        filtered, map_metric, roi_scale, hier_mode, compare_mode
     )
-    stars_html = render_top_stars_table_html(filtered, top_n=6)
-    return header_html, kpi_html, top_bar_fig, top_right_fig, donut_fig, stars_html
+    return (header_html, *geo_outputs)
+
+
+def build_geography_local_update(
+    countries: list[str] | None,
+    sports: list[str] | None,
+    event_formats: list[str] | None,
+    age_groups: list[str] | None,
+    genders: list[str] | None,
+    medal_types: list[str] | None,
+    map_metric: str,
+    roi_scale: str,
+    hier_mode: str,
+    compare_mode: str,
+) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
+    """Refresh only Tab 2 visuals when an inline Tab 2 chart toggle changes."""
+    filtered = _apply_filters_from_inputs(
+        countries, sports, event_formats, age_groups, genders, medal_types
+    )
+    return render_geography_outputs(
+        filtered, map_metric, roi_scale, hier_mode, compare_mode
+    )
+
+
+def build_global_slicer_update(
+    active_page_id: str,
+    countries: list[str] | None,
+    sports: list[str] | None,
+    event_formats: list[str] | None,
+    age_groups: list[str] | None,
+    genders: list[str] | None,
+    medal_types: list[str] | None,
+    sort_by: str,
+    top_right_mode: str,
+    donut_mode: str,
+    map_metric: str,
+    roi_scale: str,
+    hier_mode: str,
+    compare_mode: str,
+) -> tuple[Any, ...]:
+    """Update header scope pill and recompute only the currently visible live tab."""
+    page = NAV_PAGES_BY_ID.get(active_page_id, NAV_PAGES_BY_ID[DEFAULT_PAGE_ID])
+    filtered = _apply_filters_from_inputs(
+        countries, sports, event_formats, age_groups, genders, medal_types
+    )
+    scope_label = (
+        format_filter_badge(filtered["active_filters"]) if page["show_filters"] else ""
+    )
+    header_html = build_page_header_html(page["title"], scope_label)
+
+    if active_page_id == "analytics_overview":
+        ov_updates: tuple[Any, ...] = render_overview_outputs(
+            filtered, sort_by, top_right_mode, donut_mode
+        )
+        geo_updates: tuple[Any, ...] = tuple(gr.skip() for _ in range(5))
+    elif active_page_id == "analytics_geography":
+        ov_updates = tuple(gr.skip() for _ in range(5))
+        geo_updates = render_geography_outputs(
+            filtered, map_metric, roi_scale, hier_mode, compare_mode
+        )
+    else:
+        ov_updates = tuple(gr.skip() for _ in range(5))
+        geo_updates = tuple(gr.skip() for _ in range(5))
+
+    return (header_html, *ov_updates, *geo_updates)
 
 
 def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
@@ -353,6 +571,98 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
         "top_right_plot": top_right_plot,
         "donut_plot": donut_plot,
         "stars_html": stars_html,
+    }
+
+
+def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
+    """Tab 2 Global & Delegation ROI: 5 KPIs + 2x2 executive visual grid."""
+    geo_kpi_html = gr.HTML(
+        value=render_kpi_cards_html(compute_geography_kpis(initial_filtered)),
+        elem_classes=["kpi-row-wrap"],
+    )
+
+    with gr.Row(elem_classes=["viz-grid-row", "geo-top-row"]):
+        with gr.Column(scale=6, elem_classes=["viz-card"]):
+            map_metric = gr.Radio(
+                choices=[
+                    ("Medals", "medals"),
+                    ("ROI/100", "roi"),
+                    ("Athletes", "athletes"),
+                ],
+                value="medals",
+                show_label=False,
+                container=False,
+                elem_classes=["inline-sort-toggle"],
+            )
+            map_plot = gr.Plot(
+                value=plot_world_choropleth(
+                    initial_filtered, metric="medals", height=218
+                ),
+                show_label=False,
+                container=False,
+            )
+        with gr.Column(scale=5, elem_classes=["viz-card"]):
+            roi_scale = gr.Radio(
+                choices=[("Log", "log"), ("Linear", "linear")],
+                value="log",
+                show_label=False,
+                container=False,
+                elem_classes=["inline-sort-toggle"],
+            )
+            roi_plot = gr.Plot(
+                value=plot_delegation_roi_scatter(
+                    initial_filtered, scale="log", height=218
+                ),
+                show_label=False,
+                container=False,
+            )
+
+    with gr.Row(elem_classes=["viz-grid-row", "geo-bottom-row"]):
+        with gr.Column(scale=5, elem_classes=["viz-card"]):
+            hier_mode = gr.Radio(
+                choices=[("Treemap", "treemap"), ("Sunburst", "sunburst")],
+                value="treemap",
+                show_label=False,
+                container=False,
+                elem_classes=["inline-sort-toggle"],
+            )
+            hier_plot = gr.Plot(
+                value=plot_medal_hierarchy(
+                    initial_filtered, mode="treemap", height=196
+                ),
+                show_label=False,
+                container=False,
+            )
+        with gr.Column(scale=6, elem_classes=["viz-card"]):
+            compare_mode = gr.Radio(
+                choices=[
+                    ("Continents", "continents"),
+                    ("NOC Compare", "noc_compare"),
+                    ("Talent Flow", "migration"),
+                ],
+                value="continents",
+                show_label=False,
+                container=False,
+                elem_classes=["inline-sort-toggle"],
+            )
+            compare_plot = gr.Plot(
+                value=plot_continental_or_compare_or_migration(
+                    initial_filtered, mode="continents", height=196
+                ),
+                show_label=False,
+                container=False,
+            )
+
+    return {
+        "kpi_html": geo_kpi_html,
+        "map_metric": map_metric,
+        "roi_scale": roi_scale,
+        "hier_mode": hier_mode,
+        "compare_mode": compare_mode,
+        "map_plot": map_plot,
+        "roi_plot": roi_plot,
+        "hier_plot": hier_plot,
+        "compare_plot": compare_plot,
     }
 
 

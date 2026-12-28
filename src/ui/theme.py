@@ -414,6 +414,14 @@ html, body {
     overflow: hidden !important;
 }
 
+.geo-top-row {
+    flex: 11 1 0% !important;
+}
+
+.geo-bottom-row {
+    flex: 10 1 0% !important;
+}
+
 .viz-card {
     background: #FFFFFF !important;
     border: 1px solid #E2E8F0 !important;
