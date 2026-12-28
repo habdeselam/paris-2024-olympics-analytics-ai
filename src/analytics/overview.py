@@ -14,6 +14,11 @@ from src.analytics.filters import (
     PARIS_PALETTE,
     extract_unique_pipe_values,
 )
+from src.ui.chart_theme import (
+    PLOTLY_FONT_FAMILY,
+    apply_editorial_layout,
+    make_empty_figure,
+)
 
 FORMAT_COLORS: dict[str, str] = {
     "Individual": "#0F5C6E",
@@ -38,28 +43,8 @@ def _chart_title(headline: str) -> dict[str, Any]:
     )
 
 
-def _empty_figure(headline: str, height: int = 174, message: str = "No data matches current filters") -> go.Figure:
-    fig = go.Figure()
-    fig.add_annotation(
-        text=message,
-        x=0.5,
-        y=0.5,
-        xref="paper",
-        yref="paper",
-        showarrow=False,
-        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
-    )
-    fig.update_layout(
-        template="plotly_white",
-        xaxis=dict(visible=False),
-        yaxis=dict(visible=False),
-        height=height,
-        margin=dict(l=10, r=10, t=8, b=10),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family="Segoe UI, Inter, sans-serif"),
-    )
-    return fig
+def _empty_figure(headline: str, height: int | None = 174, message: str = "No data matches current filters") -> go.Figure:
+    return make_empty_figure(headline, height=height, message=message)
 
 
 def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
@@ -80,8 +65,10 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         med_age = ath["age"].median()
         age_txt = f"Med {med_age:.1f}y" if pd.notna(med_age) else "Age N/A"
         ath_sub = f"{female_pct:.1f}% female · {age_txt}"
+        ath_chip, ath_tone = f"{female_pct:.1f}% F", "teal"
     else:
         ath_sub = "No matching athletes"
+        ath_chip, ath_tone = "—", "neutral"
 
     # 2. Countries (NOCs)
     n_countries = int(len(cty))
@@ -89,8 +76,10 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     if n_countries > 0:
         med_pct = medalling_nocs / n_countries * 100.0
         cty_sub = f"{medalling_nocs:,} won medals ({med_pct:.1f}%)"
+        cty_chip, cty_tone = f"{med_pct:.0f}% won", "teal" if medalling_nocs > 0 else "neutral"
     else:
         cty_sub = "No matching NOCs"
+        cty_chip, cty_tone = "—", "neutral"
 
     # 3. Official Medals (event-level, never double-counts team medals)
     n_medals = int(len(med))
@@ -98,6 +87,7 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     silver = int((med["medal_type"] == "Silver Medal").sum()) if n_medals > 0 else 0
     bronze = int((med["medal_type"] == "Bronze Medal").sum()) if n_medals > 0 else 0
     med_sub = f"{gold:,} G · {silver:,} S · {bronze:,} B"
+    med_chip, med_tone = f"{gold:,} G", "gold" if gold > 0 else "neutral"
 
     # 4. Sports (disciplines)
     if af["is_unfiltered"]:
@@ -110,6 +100,7 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             n_venues = int(res["venue_canonical"].dropna().nunique())
     n_teams = int(len(teams))
     sports_sub = f"{_plural(n_venues, 'venue')} · {_plural(n_teams, 'team')}"
+    sports_chip, sports_tone = f"{n_venues} venues", "neutral"
 
     # 5. Events
     if af["is_geo_filtered"]:
@@ -118,76 +109,41 @@ def compute_overview_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         n_events = int(len(events))
     finished_sessions = int((sch["status"] == "FINISHED").sum()) if not sch.empty else 0
     events_sub = _plural(finished_sessions, "finished session")
+    events_chip, events_tone = f"{finished_sessions:,} done", "neutral"
 
     return [
-        {"key": "athletes", "title": "Athletes", "value": n_athletes, "value_fmt": f"{n_athletes:,}", "subtitle": ath_sub},
-        {"key": "countries", "title": "Countries (NOCs)", "value": n_countries, "value_fmt": f"{n_countries:,}", "subtitle": cty_sub},
-        {"key": "medals", "title": "Official Medals", "value": n_medals, "value_fmt": f"{n_medals:,}", "subtitle": med_sub},
-        {"key": "sports", "title": "Sports", "value": n_sports, "value_fmt": f"{n_sports:,}", "subtitle": sports_sub},
-        {"key": "events", "title": "Events", "value": n_events, "value_fmt": f"{n_events:,}", "subtitle": events_sub},
+        {"key": "athletes", "title": "Athletes", "value": n_athletes, "value_fmt": f"{n_athletes:,}", "subtitle": ath_sub, "chip": ath_chip, "chip_tone": ath_tone},
+        {"key": "countries", "title": "Countries (NOCs)", "value": n_countries, "value_fmt": f"{n_countries:,}", "subtitle": cty_sub, "chip": cty_chip, "chip_tone": cty_tone},
+        {"key": "medals", "title": "Official Medals", "value": n_medals, "value_fmt": f"{n_medals:,}", "subtitle": med_sub, "chip": med_chip, "chip_tone": med_tone},
+        {"key": "sports", "title": "Sports", "value": n_sports, "value_fmt": f"{n_sports:,}", "subtitle": sports_sub, "chip": sports_chip, "chip_tone": sports_tone},
+        {"key": "events", "title": "Events", "value": n_events, "value_fmt": f"{n_events:,}", "subtitle": events_sub, "chip": events_chip, "chip_tone": events_tone},
     ]
 
 
 def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
-    """Render 5 flat, compact KPI cards locked on 1 row (~56px tall)."""
-    accent_colors = {
-        "athletes": PARIS_PALETTE["teal"],
-        "countries": PARIS_PALETTE["navy"],
-        "medals": PARIS_PALETTE["gold"],
-        "sports": PARIS_PALETTE["crimson"],
-        "events": PARIS_PALETTE["slate"],
-    }
+    """Render 5 unified, flat editorial KPI cards with optional status chip."""
     cards_html = []
     for kpi in kpis:
-        accent = accent_colors.get(kpi["key"], PARIS_PALETTE["teal"])
-        cards_html.append(
-            f"""
-            <div style="
-                background: #FFFFFF;
-                border: 1px solid #E2E8F0;
-                border-top: 2.5px solid {accent};
-                border-radius: 3px;
-                padding: 4px 9px;
-                min-width: 0;
-            ">
-                <div style="
-                    font-size: 8.5px;
-                    font-weight: 700;
-                    letter-spacing: 0.06em;
-                    text-transform: uppercase;
-                    color: #64748B;
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    margin-bottom: 1px;
-                ">{html.escape(str(kpi['title']))}</div>
-                <div style="
-                    font-size: 15.5px;
-                    font-weight: 700;
-                    line-height: 1.15;
-                    color: #0F172A;
-                    font-variant-numeric: tabular-nums;
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                    margin-bottom: 1px;
-                ">{html.escape(str(kpi['value_fmt']))}</div>
-                <div style="
-                    font-size: 9px;
-                    color: #64748B;
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                ">{html.escape(str(kpi['subtitle']))}</div>
-            </div>
-            """
+        chip = kpi.get("chip")
+        tone = kpi.get("chip_tone", "neutral")
+        if tone not in ("neutral", "teal", "gold", "alert"):
+            tone = "neutral"
+        chip_html = (
+            f'<span class="kpi-chip kpi-chip--{tone}">{html.escape(str(chip))}</span>'
+            if chip
+            else ""
         )
-    return (
-        '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0;'
-        'font-family:Segoe UI,Inter,system-ui,sans-serif;">'
-        + "".join(cards_html)
-        + "</div>"
-    )
+        cards_html.append(
+            f'<div class="kpi-card">'
+            f'<div class="kpi-head">'
+            f'<span class="kpi-label">{html.escape(str(kpi["title"]))}</span>'
+            f'{chip_html}'
+            f'</div>'
+            f'<div class="kpi-value">{html.escape(str(kpi["value_fmt"]))}</div>'
+            f'<div class="kpi-sub">{html.escape(str(kpi["subtitle"]))}</div>'
+            f'</div>'
+        )
+    return f'<div class="kpi-grid">{"".join(cards_html)}</div>'
 
 
 def plot_top_countries_medals(
@@ -271,38 +227,26 @@ def plot_top_countries_medals(
         )
     )
 
-    fig.update_layout(
-        autosize=True,
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
         barmode="stack",
-        bargap=0.28,
-        template="plotly_white",
+        bargap=0.26,
+        margin=dict(l=8, r=30, t=28, b=20),
         xaxis=dict(
             title="",
-            range=[0, max_total * 1.16 + 0.6],
-            gridcolor="#EEF2F6",
+            range=[0, max_total * 1.18 + 0.6],
+            gridcolor="#EDF2F7",
             zeroline=False,
             tickfont=dict(size=9.5, color="#64748B"),
         ),
         yaxis=dict(
             title="",
             showgrid=False,
-            tickfont=dict(size=9.5, color="#1E293B"),
+            tickfont=dict(size=10, color="#1E293B"),
             automargin=True,
         ),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.07,
-            xanchor="left",
-            x=0.0,
-            traceorder="normal",
-            font=dict(size=9.0, color="#475569"),
-        ),
-        height=height,
-        margin=dict(l=8, r=28, t=8, b=38),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family="Segoe UI, Inter, sans-serif"),
     )
     return fig
 
@@ -358,31 +302,20 @@ def plot_daily_medals_or_format(
                     ),
                 )
             )
-        fig.update_layout(
-            autosize=True,
+        apply_editorial_layout(
+            fig,
+            height=height,
+            show_top_legend=True,
             barmode="stack",
             bargap=0.26,
-            template="plotly_white",
+            margin=dict(l=34, r=14, t=28, b=24),
             xaxis=dict(
                 range=[0, 100],
                 ticksuffix="%",
-                gridcolor="#EEF2F6",
-                tickfont=dict(size=8.6, color="#64748B"),
+                gridcolor="#EDF2F7",
+                tickfont=dict(size=9.5, color="#64748B"),
             ),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.8, color="#1E293B"), automargin=True),
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.18,
-                xanchor="center",
-                x=0.5,
-                font=dict(size=8.4, color="#475569"),
-            ),
-            height=height,
-            margin=dict(l=36, r=12, t=8, b=36),
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family="Segoe UI, Inter, sans-serif"),
+            yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
         )
         return fig
 
@@ -432,38 +365,27 @@ def plot_daily_medals_or_format(
         font=dict(size=8.8, color="#0F172A"),
     )
 
-    fig.update_layout(
-        autosize=True,
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
         barmode="stack",
         bargap=0.2,
-        template="plotly_white",
+        margin=dict(l=28, r=12, t=30, b=24),
         xaxis=dict(
             title="",
             tickformat="%b %d",
             showgrid=False,
-            linecolor="#CBD5E1",
-            tickfont=dict(size=8.4, color="#64748B"),
+            linecolor="#E2E8F0",
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
         yaxis=dict(
             title="",
-            range=[0, peak_val * 1.24 + 1],
-            gridcolor="#EEF2F6",
+            range=[0, peak_val * 1.28 + 1],
+            gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=8.6, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.20,
-            xanchor="center",
-            x=0.5,
-            font=dict(size=8.4, color="#475569"),
-        ),
-        height=height,
-        margin=dict(l=28, r=10, t=12, b=34),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family="Segoe UI, Inter, sans-serif"),
     )
     return fig
 
@@ -507,41 +429,38 @@ def plot_medal_distribution_donut(
             go.Pie(
                 labels=short_labels,
                 values=values,
-                hole=0.60,
+                hole=0.62,
                 sort=False,
                 direction="clockwise",
-                marker=dict(colors=colors, line=dict(color="#FFFFFF", width=1.6)),
+                marker=dict(colors=colors, line=dict(color="#FFFFFF", width=2)),
                 textinfo="percent",
-                textfont=dict(size=9.2, color="#FFFFFF"),
+                textfont=dict(size=10, color="#FFFFFF", family=PLOTLY_FONT_FAMILY),
                 insidetextorientation="horizontal",
                 hovertemplate="<b>%{label}</b><br>%{value:,} medals (%{percent})<extra></extra>",
             )
         ]
     )
     fig.add_annotation(
-        text=f"<b>{total:,}</b><br><span style='font-size:8px;color:#64748B'>Medals</span>",
+        text=f"<b>{total:,}</b><br><span style='font-size:9px;color:#64748B'>Medals</span>",
         x=0.5,
         y=0.5,
         showarrow=False,
-        font=dict(size=15, color="#0F172A"),
+        font=dict(size=17, color="#0F172A", family=PLOTLY_FONT_FAMILY),
     )
-    fig.update_layout(
-        autosize=True,
-        template="plotly_white",
+    apply_editorial_layout(
+        fig,
+        height=height,
         showlegend=True,
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.04,
+            y=-0.02,
             xanchor="center",
             x=0.5,
-            entrywidth=42,
-            font=dict(size=7.8, color="#475569"),
+            bgcolor="rgba(0,0,0,0)",
+            font=dict(size=9.5, color="#475569"),
         ),
-        height=height,
-        margin=dict(l=4, r=4, t=6, b=26),
-        paper_bgcolor="#FFFFFF",
-        font=dict(family="Segoe UI, Inter, sans-serif"),
+        margin=dict(l=6, r=6, t=8, b=34),
     )
     return fig
 
@@ -552,7 +471,7 @@ def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 8) -> str
     if am.empty:
         return (
             '<div class="stars-card">'
-            '<div style="font-size:10px;color:#64748B;padding:24px 0;text-align:center;">'
+            '<div class="table-empty">'
             "No medallists match the current slicer selection."
             "</div></div>"
         )
@@ -577,6 +496,11 @@ def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 8) -> str
         .head(top_n)
     )
 
+    def _medal_cell(count: int, cls: str) -> str:
+        if count <= 0:
+            return '<span class="muted">&mdash;</span>'
+        return f'<span class="m-pill {cls}">{count}</span>'
+
     rows_html = []
     for rank, r in enumerate(agg.itertuples(index=False), start=1):
         name = html.escape(str(r.name))
@@ -598,9 +522,9 @@ def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 8) -> str
                 <td class="ath-name">{name}</td>
                 <td class="noc">{html.escape(str(r.country_code))}</td>
                 <td class="sport">{html.escape(sport)}</td>
-                <td class="num"><span class="m-pill m-g">{int(r.gold)}</span></td>
-                <td class="num"><span class="m-pill m-s">{int(r.silver)}</span></td>
-                <td class="num"><span class="m-pill m-b">{int(r.bronze)}</span></td>
+                <td class="num">{_medal_cell(int(r.gold), "m-g")}</td>
+                <td class="num">{_medal_cell(int(r.silver), "m-s")}</td>
+                <td class="num">{_medal_cell(int(r.bronze), "m-b")}</td>
                 <td class="num tot">{int(r.total)}</td>
             </tr>
             """
@@ -608,20 +532,22 @@ def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 8) -> str
 
     return f"""
     <div class="stars-card">
-        <table class="stars-table">
-            <thead>
-                <tr>
-                    <th class="num">#</th>
-                    <th>Athlete</th>
-                    <th>NOC</th>
-                    <th>Sport</th>
-                    <th class="num">G</th>
-                    <th class="num">S</th>
-                    <th class="num">B</th>
-                    <th class="num">Tot</th>
-                </tr>
-            </thead>
-            <tbody>{"".join(rows_html)}</tbody>
-        </table>
+        <div class="stars-scroll">
+            <table class="stars-table">
+                <thead>
+                    <tr>
+                        <th class="num">#</th>
+                        <th>Athlete</th>
+                        <th>NOC</th>
+                        <th>Sport</th>
+                        <th class="num">G</th>
+                        <th class="num">S</th>
+                        <th class="num">B</th>
+                        <th class="num">Tot</th>
+                    </tr>
+                </thead>
+                <tbody>{"".join(rows_html)}</tbody>
+            </table>
+        </div>
     </div>
     """

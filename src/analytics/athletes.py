@@ -8,8 +8,13 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from src.analytics.filters import ALL_AGE_GROUPS, CONTINENT_COLORS, PARIS_PALETTE
+from src.ui.chart_theme import (
+    PLOTLY_FONT_FAMILY,
+    apply_editorial_layout,
+    make_empty_figure,
+)
 
-_FONT_FAMILY = "Segoe UI, Inter, sans-serif"
+_FONT_FAMILY = PLOTLY_FONT_FAMILY
 
 
 def _chart_title(headline: str) -> dict[str, Any]:
@@ -25,30 +30,10 @@ def _chart_title(headline: str) -> dict[str, Any]:
 
 def _empty_figure(
     headline: str,
-    height: int = 176,
+    height: int | None = 176,
     message: str = "No data matches current filters",
 ) -> go.Figure:
-    fig = go.Figure()
-    fig.add_annotation(
-        text=message,
-        x=0.5,
-        y=0.5,
-        xref="paper",
-        yref="paper",
-        showarrow=False,
-        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
-    )
-    fig.update_layout(
-        template="plotly_white",
-        xaxis=dict(visible=False),
-        yaxis=dict(visible=False),
-        height=height,
-        margin=dict(l=10, r=10, t=8, b=10),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
-    )
-    return fig
+    return make_empty_figure(headline, height=height, message=message)
 
 
 def _clean_text(val: Any) -> str:
@@ -112,8 +97,10 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         med_age = ath["age"].median()
         age_txt = f"Med {med_age:.1f}y" if pd.notna(med_age) else "Age N/A"
         ath_sub = f"{fem_pct:.1f}% fem · {age_txt}"
+        ath_chip, ath_tone = f"{fem_pct:.1f}% F", "teal"
     else:
         ath_sub = "No matching athletes"
+        ath_chip, ath_tone = "—", "neutral"
 
     # 2. Coach / Official Parity
     n_co, n_to = int(len(co)), int(len(to))
@@ -121,6 +108,7 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     to_str = f"{float((to['gender'] == 'Female').mean() * 100.0):.1f}%" if n_to > 0 else "—"
     parity_val = f"{co_str} / {to_str}"
     parity_sub = f"Coaches ({n_co:,}) · Off. ({n_to:,})"
+    parity_chip, parity_tone = f"{n_co + n_to:,} staff", "neutral"
 
     # 3. Age Span
     if n_ath > 0 and ath["age"].notna().any():
@@ -129,9 +117,11 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         age_ext = int(ath["is_age_extreme"].fillna(False).astype(bool).sum())
         span_val = f"{min_age:.0f}–{max_age:.0f}y"
         span_sub = f"{age_ext:,} extremes (|z|≥2.5)"
+        span_chip, span_tone = f"{age_ext:,} ext.", "alert" if age_ext > 0 else "neutral"
     else:
         span_val = "—"
         span_sub = "No age observations"
+        span_chip, span_tone = "—", "neutral"
 
     # 4. Height Coverage
     if n_ath > 0:
@@ -142,10 +132,12 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         med_h_txt = f"Med {float(h_valid.median()):.0f}cm" if n_h > 0 else "No values"
         h_val = f"{h_cov:.1f}%"
         h_sub = f"{n_h:,} valid · {med_h_txt}"
+        h_chip, h_tone = f"{n_h:,} valid", "teal" if h_cov >= 70 else "neutral"
     else:
         h_cov = 0.0
         h_val = "—"
         h_sub = "No matching athletes"
+        h_chip, h_tone = "—", "neutral"
 
     # 5. Medallist Lift
     if n_ath > 0:
@@ -157,25 +149,30 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             non_team_pct = float(non_df["is_team_athlete"].fillna(False).astype(bool).mean() * 100.0)
             med_ev = float(med_df["num_events"].fillna(0).mean())
             non_ev = float(non_df["num_events"].fillna(0).mean())
+            diff_pp = med_team_pct - non_team_pct
             lift_val = f"{med_team_pct:.0f}% Team"
             lift_sub = f"vs {non_team_pct:.0f}% · {med_ev:.1f} vs {non_ev:.1f} ev"
+            lift_chip, lift_tone = f"{diff_pp:+.0f}pp", "gold" if diff_pp > 0 else "neutral"
         elif not med_df.empty:
             med_team_pct = float(med_df["is_team_athlete"].fillna(False).astype(bool).mean() * 100.0)
             lift_val = f"{med_team_pct:.0f}% Team"
             lift_sub = f"{len(med_df):,} medallists"
+            lift_chip, lift_tone = f"{len(med_df):,} med", "gold"
         else:
             lift_val = "—"
             lift_sub = "No medallists"
+            lift_chip, lift_tone = "—", "neutral"
     else:
         lift_val = "—"
         lift_sub = "No matching athletes"
+        lift_chip, lift_tone = "—", "neutral"
 
     return [
-        {"key": "athletes", "title": "Athletes", "value": n_ath, "value_fmt": f"{n_ath:,}", "subtitle": ath_sub},
-        {"key": "countries", "title": "Staff Parity (F%)", "value": n_co + n_to, "value_fmt": parity_val, "subtitle": parity_sub},
-        {"key": "medals", "title": "Age Span", "value": n_ath, "value_fmt": span_val, "subtitle": span_sub},
-        {"key": "sports", "title": "Height Coverage", "value": h_cov, "value_fmt": h_val, "subtitle": h_sub},
-        {"key": "events", "title": "Medallist Lift", "value": n_ath, "value_fmt": lift_val, "subtitle": lift_sub},
+        {"key": "athletes", "title": "Athletes", "value": n_ath, "value_fmt": f"{n_ath:,}", "subtitle": ath_sub, "chip": ath_chip, "chip_tone": ath_tone},
+        {"key": "countries", "title": "Staff Parity (F%)", "value": n_co + n_to, "value_fmt": parity_val, "subtitle": parity_sub, "chip": parity_chip, "chip_tone": parity_tone},
+        {"key": "medals", "title": "Age Span", "value": n_ath, "value_fmt": span_val, "subtitle": span_sub, "chip": span_chip, "chip_tone": span_tone},
+        {"key": "sports", "title": "Height Coverage", "value": h_cov, "value_fmt": h_val, "subtitle": h_sub, "chip": h_chip, "chip_tone": h_tone},
+        {"key": "events", "title": "Medallist Lift", "value": n_ath, "value_fmt": lift_val, "subtitle": lift_sub, "chip": lift_chip, "chip_tone": lift_tone},
     ]
 
 
@@ -464,26 +461,22 @@ def plot_age_height_distribution(
             yanchor="bottom",
             font=dict(size=8.0, color="#64748B"),
         )
-        fig.update_layout(
-            autosize=True,
-            template="plotly_white",
+        apply_editorial_layout(
+            fig,
+            height=height,
+            margin=dict(l=6, r=14, t=22, b=22),
             xaxis=dict(
                 title="",
-                gridcolor="#EEF2F6",
+                gridcolor="#EDF2F7",
                 zeroline=False,
                 ticksuffix=" cm",
-                tickfont=dict(size=8.3, color="#64748B"),
+                tickfont=dict(size=9.5, color="#64748B"),
             ),
             yaxis=dict(
                 showgrid=False,
-                tickfont=dict(size=8.3, color="#1E293B"),
+                tickfont=dict(size=9.5, color="#1E293B"),
                 automargin=True,
             ),
-            height=height,
-            margin=dict(l=6, r=10, t=14, b=20),
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family=_FONT_FAMILY),
         )
         return fig
 
@@ -563,26 +556,22 @@ def plot_age_height_distribution(
         annotation_position="top",
         annotation_font=dict(size=8.0, color="#64748B"),
     )
-    fig.update_layout(
-        autosize=True,
-        template="plotly_white",
+    apply_editorial_layout(
+        fig,
+        height=height,
+        margin=dict(l=6, r=14, t=22, b=22),
         xaxis=dict(
             title="",
-            gridcolor="#EEF2F6",
+            gridcolor="#EDF2F7",
             zeroline=False,
             ticksuffix="y",
-            tickfont=dict(size=8.3, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
         yaxis=dict(
             showgrid=False,
-            tickfont=dict(size=8.3, color="#1E293B"),
+            tickfont=dict(size=9.5, color="#1E293B"),
             automargin=True,
         ),
-        height=height,
-        margin=dict(l=6, r=10, t=14, b=20),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
     )
     return fig
 
@@ -640,22 +629,18 @@ def plot_gender_parity_audit(
             )
         )
         fig.add_vline(x=50, layer="below", line_width=1.1, line_dash="dot", line_color="#B91C1C")
-        fig.update_layout(
-            autosize=True,
-            template="plotly_white",
-            xaxis=dict(
-                range=[0, 118],
-                ticksuffix="%",
-                gridcolor="#EEF2F6",
-                zeroline=False,
-                tickfont=dict(size=8.3, color="#64748B"),
-            ),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.4, color="#1E293B"), automargin=True),
+        apply_editorial_layout(
+            fig,
             height=height,
-            margin=dict(l=6, r=16, t=10, b=22),
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family=_FONT_FAMILY),
+            margin=dict(l=6, r=16, t=12, b=22),
+            xaxis=dict(
+                range=[0, 120],
+                ticksuffix="%",
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=9.5, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
         )
         return fig
 
@@ -725,32 +710,21 @@ def plot_gender_parity_audit(
         annotation_position="top",
         annotation_font=dict(size=7.9, color="#B91C1C"),
     )
-    fig.update_layout(
-        autosize=True,
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
         barmode="stack",
         bargap=0.32,
-        template="plotly_white",
+        margin=dict(l=8, r=14, t=30, b=22),
         xaxis=dict(
             range=[0, 100],
             ticksuffix="%",
-            gridcolor="#EEF2F6",
+            gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=8.3, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=9.0, color="#1E293B"), automargin=True),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.20,
-            xanchor="center",
-            x=0.5,
-            font=dict(size=8.3, color="#475569"),
-        ),
-        height=height,
-        margin=dict(l=8, r=12, t=16, b=34),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
+        yaxis=dict(showgrid=False, tickfont=dict(size=10, color="#1E293B"), automargin=True),
     )
     return fig
 
@@ -799,22 +773,18 @@ def plot_medallist_drivers(
             )
         )
         max_r = float(grp["rate"].max()) if not grp.empty else 10.0
-        fig.update_layout(
-            autosize=True,
-            template="plotly_white",
-            xaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B")),
+        apply_editorial_layout(
+            fig,
+            height=height,
+            margin=dict(l=34, r=12, t=14, b=24),
+            xaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B")),
             yaxis=dict(
                 range=[0, max(max_r * 1.28, 5.0)],
                 ticksuffix="%",
-                gridcolor="#EEF2F6",
+                gridcolor="#EDF2F7",
                 zeroline=False,
-                tickfont=dict(size=8.3, color="#64748B"),
+                tickfont=dict(size=9.5, color="#64748B"),
             ),
-            height=height,
-            margin=dict(l=32, r=10, t=10, b=24),
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family=_FONT_FAMILY),
         )
         return fig
 
@@ -873,25 +843,21 @@ def plot_medallist_drivers(
     )
     min_x = min(min(lifts), 0.0)
     max_x = max(max(lifts), 5.0)
-    pad_r = max((max_x - min_x) * 0.25, 4.0)
-    pad_l = max((max_x - min_x) * 0.14, 2.0) if min_x < 0 else 2.0
+    pad_r = max((max_x - min_x) * 0.30, 6.0)
+    pad_l = max((max_x - min_x) * 0.18, 3.0) if min_x < 0 else 2.5
 
     fig.add_vline(x=0, line_width=1, line_color="#94A3B8")
-    fig.update_layout(
-        autosize=True,
-        template="plotly_white",
+    apply_editorial_layout(
+        fig,
+        height=height,
+        margin=dict(l=6, r=18, t=12, b=22),
         xaxis=dict(
             range=[min_x - pad_l, max_x + pad_r],
             ticksuffix="%",
-            gridcolor="#EEF2F6",
+            gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=8.2, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B"), automargin=True),
-        height=height,
-        margin=dict(l=6, r=14, t=10, b=22),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
+        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
     )
     return fig

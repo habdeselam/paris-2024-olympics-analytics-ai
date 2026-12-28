@@ -7,8 +7,13 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from src.analytics.filters import CONTINENT_COLORS, MEDAL_COLORS, PARIS_PALETTE
+from src.ui.chart_theme import (
+    PLOTLY_FONT_FAMILY,
+    apply_editorial_layout,
+    make_empty_figure,
+)
 
-_FONT_FAMILY = "Segoe UI, Inter, sans-serif"
+_FONT_FAMILY = PLOTLY_FONT_FAMILY
 
 _SHORT_CONTINENT: dict[str, str] = {
     "North America": "N. America",
@@ -30,30 +35,10 @@ def _chart_title(headline: str) -> dict[str, Any]:
 
 def _empty_figure(
     headline: str,
-    height: int = 180,
+    height: int | None = 180,
     message: str = "No data matches current filters",
 ) -> go.Figure:
-    fig = go.Figure()
-    fig.add_annotation(
-        text=message,
-        x=0.5,
-        y=0.5,
-        xref="paper",
-        yref="paper",
-        showarrow=False,
-        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
-    )
-    fig.update_layout(
-        template="plotly_white",
-        xaxis=dict(visible=False),
-        yaxis=dict(visible=False),
-        height=height,
-        margin=dict(l=10, r=10, t=8, b=10),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
-    )
-    return fig
+    return make_empty_figure(headline, height=height, message=message)
 
 
 def _hex_to_rgba(hex_color: str, alpha: float) -> str:
@@ -78,8 +63,10 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     if total_nocs > 0:
         med_pct = medalling_nocs / total_nocs * 100.0
         noc_sub = f"{med_pct:.1f}% won · {n_continents} regions"
+        noc_chip, noc_tone = f"{med_pct:.0f}%", "teal" if medalling_nocs > 0 else "neutral"
     else:
         noc_sub = "No matching NOCs"
+        noc_chip, noc_tone = "—", "neutral"
 
     # 2. Leading Continent
     total_medals_all = int(cty["total_medals"].sum()) if total_nocs > 0 else 0
@@ -95,10 +82,12 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         lead_a = int(lead["athletes"])
         lead_share = lead_m / total_medals_all * 100.0
         lead_sub = f"{lead_m:,}M ({lead_share:.1f}%) · {lead_a:,} ath"
+        lead_chip, lead_tone = f"{lead_share:.0f}% share", "teal"
     else:
         lead_name = "—"
         lead_m = 0
         lead_sub = "No medals in selection"
+        lead_chip, lead_tone = "—", "neutral"
 
     # 3. Top Delegation ROI (prefer delegations with >=5 athletes)
     roi_pool = cty[(cty["total_medals"] > 0) & (cty["total_athletes"] >= 5)]
@@ -115,10 +104,12 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         roi_sub = (
             f"{rate_100:.1f}/100 · {int(best['total_medals'])}M / {int(best['total_athletes'])}A"
         )
+        roi_chip, roi_tone = f"{rate_100:.1f}/100", "gold"
     else:
         roi_val = "—"
         roi_num = 0.0
         roi_sub = "No medals in selection"
+        roi_chip, roi_tone = "—", "neutral"
 
     # 4. Most Efficient Continent (exclude Neutral / Special when others exist)
     if total_nocs > 0 and total_medals_all > 0:
@@ -135,10 +126,12 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         eff_name = _SHORT_CONTINENT.get(str(eff_lead["continent"]), str(eff_lead["continent"]))
         eff_rate = float(eff_lead["rate_100"])
         eff_sub = f"{eff_rate:.1f} medals / 100 ath"
+        eff_chip, eff_tone = f"{eff_rate:.1f}/100", "teal"
     else:
         eff_name = "—"
         eff_rate = 0.0
         eff_sub = "No medals in selection"
+        eff_chip, eff_tone = "—", "neutral"
 
     # 5. Talent Mobility (foreign-born athletes)
     if not ath.empty:
@@ -163,9 +156,11 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
                 ath.loc[mig_mask, "is_medallist"].fillna(False).astype(bool).sum()
             )
         mig_sub = f"{mig_pct:.1f}% foreign · {mig_medallists:,} med"
+        mig_chip, mig_tone = f"{mig_pct:.1f}%", "neutral"
     else:
         mig_count = 0
         mig_sub = "No matching athletes"
+        mig_chip, mig_tone = "—", "neutral"
 
     return [
         {
@@ -174,6 +169,8 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             "value": medalling_nocs,
             "value_fmt": f"{medalling_nocs:,} / {total_nocs:,}",
             "subtitle": noc_sub,
+            "chip": noc_chip,
+            "chip_tone": noc_tone,
         },
         {
             "key": "athletes",
@@ -181,6 +178,8 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             "value": lead_m,
             "value_fmt": lead_name,
             "subtitle": lead_sub,
+            "chip": lead_chip,
+            "chip_tone": lead_tone,
         },
         {
             "key": "medals",
@@ -188,6 +187,8 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             "value": roi_num,
             "value_fmt": roi_val,
             "subtitle": roi_sub,
+            "chip": roi_chip,
+            "chip_tone": roi_tone,
         },
         {
             "key": "sports",
@@ -195,6 +196,8 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             "value": eff_rate,
             "value_fmt": eff_name,
             "subtitle": eff_sub,
+            "chip": eff_chip,
+            "chip_tone": eff_tone,
         },
         {
             "key": "events",
@@ -202,6 +205,8 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             "value": mig_count,
             "value_fmt": f"{mig_count:,}",
             "subtitle": mig_sub,
+            "chip": mig_chip,
+            "chip_tone": mig_tone,
         },
     ]
 
@@ -296,12 +301,12 @@ def plot_world_choropleth(
                 marker_line_color="#FFFFFF",
                 marker_line_width=0.5,
                 colorbar=dict(
-                    title=dict(text=cb_title, font=dict(size=8.2, color="#475569")),
-                    thickness=8,
-                    len=0.78,
+                    title=dict(text=cb_title, font=dict(size=9.5, color="#475569")),
+                    thickness=9,
+                    len=0.76,
                     y=0.48,
                     x=0.99,
-                    tickfont=dict(size=8.2, color="#64748B"),
+                    tickfont=dict(size=9.5, color="#64748B"),
                     outlinewidth=0,
                 ),
                 customdata=customdata,
@@ -325,10 +330,10 @@ def plot_world_choropleth(
         countrycolor="#CBD5E1",
         countrywidth=0.4,
         showland=True,
-        landcolor="#F1F5F9",
+        landcolor="#EEF2F6",
         showocean=True,
-        oceancolor="#FFFFFF",
-        bgcolor="#FFFFFF",
+        oceancolor="#F8FAFC",
+        bgcolor="rgba(0,0,0,0)",
         lataxis_range=[-55, 80],
     )
     if filtered["active_filters"]["is_geo_filtered"] and 1 <= len(mapped) <= 30:
@@ -355,14 +360,11 @@ def plot_world_choropleth(
                 font=dict(size=8.5, color="#64748B"),
             )
 
-    fig.update_layout(
-        autosize=True,
-        geo=geo_cfg,
-        template="plotly_white",
+    apply_editorial_layout(
+        fig,
         height=height,
         margin=dict(l=4, r=4, t=4, b=4),
-        paper_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
+        geo=geo_cfg,
     )
     return fig
 
@@ -475,13 +477,13 @@ def plot_delegation_roi_scatter(
             fig.add_annotation(
                 xref="paper",
                 yref="paper",
-                x=0.02,
-                y=0.97,
+                x=0.98,
+                y=0.04,
                 text=f"Avg {avg_rate * 100.0:.1f}/100 ath",
                 showarrow=False,
-                xanchor="left",
-                yanchor="top",
-                font=dict(size=8.0, color="#64748B"),
+                xanchor="right",
+                yanchor="bottom",
+                font=dict(size=9.5, color="#64748B"),
             )
 
     # Up to 5 well-spaced callout labels (top 3 total + top 2 eff >=5 ath), avoiding collisions
@@ -494,11 +496,13 @@ def plot_delegation_roi_scatter(
     x_span = max(float(plot_df["total_athletes"].max() - plot_df["total_athletes"].min()), 1.0)
     y_span = max(float(plot_df["total_medals"].max() - plot_df["total_medals"].min()), 1.0)
     placed_pts: list[tuple[float, float]] = []
-    positions = ["top center", "bottom center", "middle left", "middle right"]
-    lbl_x: list[int] = []
-    lbl_y: list[int] = []
-    lbl_txt: list[str] = []
-    lbl_pos: list[str] = []
+    # Offset annotations cleanly outside bubble radii (first point is top-right leader e.g. USA)
+    offsets: list[tuple[int, int, str, str]] = [
+        (-13, 0, "right", "middle"),
+        (0, -13, "center", "top"),
+        (-10, 8, "right", "bottom"),
+        (10, 8, "left", "bottom"),
+    ]
 
     for code in cand_codes:
         match = cand_df[cand_df["country_code"] == code]
@@ -515,58 +519,43 @@ def plot_delegation_roi_scatter(
             too_close = any(((px - ox) ** 2 + (py - oy) ** 2) ** 0.5 < 0.08 for ox, oy in placed_pts)
         if too_close:
             continue
-        lbl_x.append(int(xv))
-        lbl_y.append(int(yv))
-        lbl_txt.append(str(code))
-        lbl_pos.append(positions[len(placed_pts) % len(positions)])
+        xsh, ysh, xanc, yanc = offsets[len(placed_pts) % len(offsets)]
+        ax_val = np.log10(max(xv, 1.0)) if scale == "log" else xv
+        ay_val = np.log10(max(yv, 1.0)) if scale == "log" else yv
+        fig.add_annotation(
+            x=ax_val,
+            y=ay_val,
+            text=str(code),
+            showarrow=False,
+            xshift=xsh,
+            yshift=ysh,
+            xanchor=xanc,
+            yanchor=yanc,
+            font=dict(size=9.5, color="#1E293B", family=_FONT_FAMILY),
+        )
         placed_pts.append((px, py))
         if len(placed_pts) >= 4:
             break
 
-    if lbl_x:
-        fig.add_trace(
-            go.Scatter(
-                x=lbl_x,
-                y=lbl_y,
-                mode="text",
-                text=lbl_txt,
-                textposition=lbl_pos,
-                textfont=dict(size=8.2, color="#1E293B"),
-                showlegend=False,
-                hoverinfo="skip",
-            )
-        )
-
-    fig.update_layout(
-        autosize=True,
-        template="plotly_white",
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
+        margin=dict(l=42, r=14, t=30, b=38),
         xaxis=dict(
-            title=dict(text="Athletes", font=dict(size=8.6, color="#64748B"), standoff=4),
+            title=dict(text="Athletes", font=dict(size=10, color="#64748B"), standoff=6),
             type="log" if scale == "log" else "linear",
-            gridcolor="#EEF2F6",
+            gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=8.2, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
         yaxis=dict(
-            title=dict(text="Medals", font=dict(size=8.6, color="#64748B"), standoff=4),
+            title=dict(text="Medals", font=dict(size=10, color="#64748B"), standoff=6),
             type="log" if scale == "log" else "linear",
-            gridcolor="#EEF2F6",
+            gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=8.2, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.24,
-            xanchor="center",
-            x=0.5,
-            font=dict(size=8.0, color="#475569"),
-        ),
-        height=height,
-        margin=dict(l=38, r=14, t=8, b=52),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
     )
     return fig
 
@@ -593,7 +582,7 @@ def plot_medal_hierarchy(
     labels: list[str] = ["Paris 2024"]
     parents: list[str] = [""]
     values: list[int] = [total_medals]
-    colors: list[str] = ["#F4F6F9"]
+    colors: list[str] = ["#F8FAFC"]
     customdata: list[str] = ["All Selection"]
 
     cont_totals = grouped.groupby("continent")["count"].sum().sort_values(ascending=False)
@@ -652,22 +641,22 @@ def plot_medal_hierarchy(
             values=values,
             branchvalues="total",
             maxdepth=3,
-            tiling=dict(packing="squarify"),
+            root_color="#F8FAFC",
+            pathbar=dict(visible=True, thickness=20, textfont=dict(size=10.5, color="#334155")),
+            tiling=dict(packing="squarify", pad=3),
             textinfo="label+value",
-            textfont=dict(size=9.5),
-            marker=dict(colors=colors, line=dict(color="#FFFFFF", width=1.0)),
+            textfont=dict(size=10, family=_FONT_FAMILY),
+            marker=dict(colors=colors, line=dict(color="#FFFFFF", width=1.2)),
             customdata=customdata,
             hovertemplate="<b>%{label}</b><br>%{value:,} medals · %{customdata}<extra></extra>",
         )
 
     fig = go.Figure(data=[trace])
-    fig.update_layout(
-        autosize=True,
-        template="plotly_white",
+    apply_editorial_layout(
+        fig,
         height=height,
         margin=dict(l=4, r=4, t=4, b=4),
-        paper_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
+        uniformtext=dict(minsize=9, mode="hide"),
     )
     return fig
 
@@ -735,9 +724,9 @@ def plot_continental_or_compare_or_migration(
                 go.Sankey(
                     arrangement="snap",
                     node=dict(
-                        pad=10,
+                        pad=12,
                         thickness=12,
-                        line=dict(color="#FFFFFF", width=0.6),
+                        line=dict(color="#FFFFFF", width=0.8),
                         label=node_labels,
                         color=node_colors,
                     ),
@@ -745,7 +734,7 @@ def plot_continental_or_compare_or_migration(
                         source=sources,
                         target=targets,
                         value=vals,
-                        color="rgba(15, 92, 110, 0.25)",
+                        color="rgba(15, 92, 110, 0.22)",
                         customdata=med_counts,
                         hovertemplate=(
                             "%{source.label} → %{target.label}<br>"
@@ -756,13 +745,11 @@ def plot_continental_or_compare_or_migration(
                 )
             ]
         )
-        fig.update_layout(
-            autosize=True,
-            template="plotly_white",
+        apply_editorial_layout(
+            fig,
             height=height,
-            margin=dict(l=8, r=8, t=6, b=8),
-            paper_bgcolor="#FFFFFF",
-            font=dict(family=_FONT_FAMILY, size=8.8),
+            margin=dict(l=8, r=8, t=8, b=8),
+            font=dict(family=_FONT_FAMILY, size=10, color="#1E293B"),
         )
         return fig
 
@@ -825,33 +812,22 @@ def plot_continental_or_compare_or_migration(
                 )
             )
 
-        fig.update_layout(
-            autosize=True,
+        apply_editorial_layout(
+            fig,
+            height=height,
+            show_top_legend=True,
             barmode="group",
-            bargap=0.2,
+            bargap=0.22,
             bargroupgap=0.06,
-            template="plotly_white",
-            xaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B")),
+            margin=dict(l=34, r=12, t=28, b=24),
+            xaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B")),
             yaxis=dict(
                 range=[0, 108],
                 ticksuffix="%",
-                gridcolor="#EEF2F6",
+                gridcolor="#EDF2F7",
                 zeroline=False,
-                tickfont=dict(size=8.3, color="#64748B"),
+                tickfont=dict(size=9.5, color="#64748B"),
             ),
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.20,
-                xanchor="center",
-                x=0.5,
-                font=dict(size=8.0, color="#475569"),
-            ),
-            height=height,
-            margin=dict(l=34, r=10, t=8, b=34),
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family=_FONT_FAMILY),
         )
         return fig
 
@@ -906,30 +882,19 @@ def plot_continental_or_compare_or_migration(
             )
         )
 
-    fig.update_layout(
-        autosize=True,
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
         barmode="group",
         bargap=0.22,
         bargroupgap=0.06,
-        template="plotly_white",
-        xaxis=dict(showgrid=False, tickfont=dict(size=8.5, color="#1E293B")),
+        margin=dict(l=34, r=12, t=28, b=24),
+        xaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B")),
         yaxis=dict(
-            gridcolor="#EEF2F6",
+            gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=8.3, color="#64748B"),
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.20,
-            xanchor="center",
-            x=0.5,
-            font=dict(size=8.2, color="#475569"),
-        ),
-        height=height,
-        margin=dict(l=30, r=10, t=8, b=34),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
     )
     return fig

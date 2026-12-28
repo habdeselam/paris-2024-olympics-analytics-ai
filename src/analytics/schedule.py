@@ -7,8 +7,13 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from src.analytics.filters import PARIS_PALETTE
+from src.ui.chart_theme import (
+    PLOTLY_FONT_FAMILY,
+    apply_editorial_layout,
+    make_empty_figure,
+)
 
-_FONT_FAMILY = "Segoe UI, Inter, sans-serif"
+_FONT_FAMILY = PLOTLY_FONT_FAMILY
 
 _REGION_COLORS: dict[str, str] = {
     "Paris": "#0F5C6E",
@@ -49,30 +54,10 @@ def _chart_title(headline: str) -> dict[str, Any]:
 
 def _empty_figure(
     headline: str,
-    height: int = 180,
+    height: int | None = 180,
     message: str = "No data matches current filters",
 ) -> go.Figure:
-    fig = go.Figure()
-    fig.add_annotation(
-        text=message,
-        x=0.5,
-        y=0.5,
-        xref="paper",
-        yref="paper",
-        showarrow=False,
-        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
-    )
-    fig.update_layout(
-        template="plotly_white",
-        xaxis=dict(visible=False),
-        yaxis=dict(visible=False),
-        height=height,
-        margin=dict(l=10, r=10, t=8, b=10),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
-    )
-    return fig
+    return make_empty_figure(headline, height=height, message=message)
 
 
 def _short_venue(name: str, max_len: int = 18) -> str:
@@ -121,8 +106,10 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         n_fin = int((sch["status"] == "FINISHED").sum())
         n_days = int(sch["day"].dropna().nunique())
         sess_sub = f"{n_fin:,} done · {n_days} days"
+        sess_chip, sess_tone = f"{n_days} days", "neutral"
     else:
         sess_sub = "No matching sessions"
+        sess_chip, sess_tone = "—", "neutral"
 
     # 2. Medal Sessions
     if n_sess > 0:
@@ -135,9 +122,11 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         else:
             peak_str = "No finals"
         med_sub = f"{med_pct:.1f}% · {peak_str}"
+        med_chip, med_tone = f"{med_pct:.0f}% finals", "gold" if n_med > 0 else "neutral"
     else:
         n_med = 0
         med_sub = "No matching sessions"
+        med_chip, med_tone = "—", "neutral"
 
     # 3. Active Venues
     if n_sess > 0:
@@ -156,9 +145,11 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             if reg_counts.get(r, 0) > 0
         ]
         ven_sub = " · ".join(parts) if parts else "No geocoded venues"
+        ven_chip, ven_tone = f"{n_active}/{total_venues}", "teal" if n_active > 0 else "neutral"
     else:
         n_active = 0
         ven_sub = "No active venues"
+        ven_chip, ven_tone = f"0/{total_venues}", "neutral"
 
     # 4. Busiest Venue
     non_cer = sch[~sch["is_ceremony"].fillna(False).astype(bool)] if n_sess > 0 else sch
@@ -175,10 +166,12 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         busy_name = _short_venue(str(v_grp["venue_canonical"]), 14)
         busy_tot = int(v_grp["tot"])
         busy_sub = f"{busy_tot:,} sess · {int(v_grp['med']):,} finals"
+        busy_chip, busy_tone = f"{busy_tot:,} sess", "neutral"
     else:
         busy_name = "—"
         busy_tot = 0
         busy_sub = "No venue sessions"
+        busy_chip, busy_tone = "—", "neutral"
 
     # 5. Cancelled Sessions
     if n_sess > 0:
@@ -188,18 +181,21 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         if n_canc > 0:
             top_sp = canc["discipline"].value_counts()
             canc_sub = f"{canc_pct:.1f}% · {top_sp.index[0]} ({int(top_sp.iloc[0])})"
+            canc_chip, canc_tone = f"{canc_pct:.1f}%", "alert"
         else:
             canc_sub = "0% · No cancellations"
+            canc_chip, canc_tone = "0%", "teal"
     else:
         n_canc = 0
         canc_sub = "No matching sessions"
+        canc_chip, canc_tone = "—", "neutral"
 
     return [
-        {"key": "events", "title": "Total Sessions", "value": n_sess, "value_fmt": f"{n_sess:,}", "subtitle": sess_sub},
-        {"key": "medals", "title": "Medal Sessions", "value": n_med, "value_fmt": f"{n_med:,}", "subtitle": med_sub},
-        {"key": "countries", "title": "Active Venues", "value": n_active, "value_fmt": f"{n_active} / {total_venues}", "subtitle": ven_sub},
-        {"key": "athletes", "title": "Busiest Venue", "value": busy_tot, "value_fmt": busy_name, "subtitle": busy_sub},
-        {"key": "sports", "title": "Cancelled Sessions", "value": n_canc, "value_fmt": f"{n_canc:,}", "subtitle": canc_sub},
+        {"key": "events", "title": "Total Sessions", "value": n_sess, "value_fmt": f"{n_sess:,}", "subtitle": sess_sub, "chip": sess_chip, "chip_tone": sess_tone},
+        {"key": "medals", "title": "Medal Sessions", "value": n_med, "value_fmt": f"{n_med:,}", "subtitle": med_sub, "chip": med_chip, "chip_tone": med_tone},
+        {"key": "countries", "title": "Active Venues", "value": n_active, "value_fmt": f"{n_active} / {total_venues}", "subtitle": ven_sub, "chip": ven_chip, "chip_tone": ven_tone},
+        {"key": "athletes", "title": "Busiest Venue", "value": busy_tot, "value_fmt": busy_name, "subtitle": busy_sub, "chip": busy_chip, "chip_tone": busy_tone},
+        {"key": "sports", "title": "Cancelled Sessions", "value": n_canc, "value_fmt": f"{n_canc:,}", "subtitle": canc_sub, "chip": canc_chip, "chip_tone": canc_tone},
     ]
 
 
@@ -291,8 +287,10 @@ def plot_venue_map(
             )
         )
 
-    fig.update_layout(
-        autosize=True,
+    apply_editorial_layout(
+        fig,
+        height=height,
+        margin=dict(l=4, r=4, t=4, b=4),
         map=dict(style="carto-positron", center=center, zoom=zoom),
         legend=dict(
             orientation="h",
@@ -300,13 +298,11 @@ def plot_venue_map(
             y=0.98,
             xanchor="left",
             x=0.01,
-            bgcolor="rgba(255,255,255,0.90)",
-            font=dict(size=7.8, color="#334155"),
+            bgcolor="rgba(255,255,255,0.92)",
+            bordercolor="#E2E8F0",
+            borderwidth=1,
+            font=dict(size=9.5, color="#334155"),
         ),
-        height=height,
-        margin=dict(l=4, r=4, t=4, b=4),
-        paper_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
     )
     return fig
 
@@ -359,26 +355,15 @@ def plot_schedule_gantt(
                     hovertemplate=f"<b>%{{x|%b %d}}</b><br>{cat}: %{{y:,}}<extra></extra>",
                 )
             )
-        fig.update_layout(
-            autosize=True,
+        apply_editorial_layout(
+            fig,
+            height=height,
+            show_top_legend=True,
             barmode="stack",
             bargap=0.2,
-            template="plotly_white",
-            xaxis=dict(tickformat="%b %d", showgrid=False, tickfont=dict(size=8.2, color="#64748B")),
-            yaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
-            legend=dict(
-                orientation="h",
-                yanchor="top",
-                y=-0.20,
-                xanchor="center",
-                x=0.5,
-                font=dict(size=8.0, color="#475569"),
-            ),
-            height=height,
-            margin=dict(l=30, r=10, t=8, b=34),
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family=_FONT_FAMILY),
+            margin=dict(l=30, r=12, t=28, b=24),
+            xaxis=dict(tickformat="%b %d", showgrid=False, tickfont=dict(size=9.5, color="#64748B")),
+            yaxis=dict(gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=9.5, color="#64748B")),
         )
         return fig
 
@@ -457,30 +442,19 @@ def plot_schedule_gantt(
             )
         )
 
-    fig.update_layout(
-        autosize=True,
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
         bargap=0.30,
-        template="plotly_white",
+        margin=dict(l=6, r=12, t=28, b=24),
         xaxis=dict(
             type="date",
             tickformat="%b %d",
-            gridcolor="#EEF2F6",
-            tickfont=dict(size=8.2, color="#64748B"),
+            gridcolor="#EDF2F7",
+            tickfont=dict(size=9.5, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.1, color="#1E293B"), automargin=True),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.18,
-            xanchor="center",
-            x=0.5,
-            font=dict(size=8.0, color="#475569"),
-        ),
-        height=height,
-        margin=dict(l=6, r=10, t=8, b=34),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
+        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
     )
     return fig
 
@@ -528,30 +502,26 @@ def plot_schedule_load_heatmap(
                 x=pivot.columns.tolist(),
                 y=pivot.index.tolist(),
                 colorscale=colorscale,
-                xgap=1,
-                ygap=1,
+                xgap=2,
+                ygap=2,
                 colorbar=dict(
-                    thickness=8,
-                    len=0.72,
-                    y=0.45,
-                    x=1.0,
-                    tickfont=dict(size=8.0, color="#64748B"),
+                    thickness=9,
+                    len=0.76,
+                    y=0.48,
+                    x=1.01,
+                    tickfont=dict(size=9, color="#64748B"),
                     outlinewidth=0,
                 ),
                 hovertemplate="<b>%{x}</b> · Paris %{y}<br>%{z:,} session(s)<extra></extra>",
             )
         ]
     )
-    fig.update_layout(
-        autosize=True,
-        template="plotly_white",
-        xaxis=dict(showgrid=False, tickangle=-35, tickfont=dict(size=7.6, color="#64748B")),
-        yaxis=dict(showgrid=False, tickfont=dict(size=7.8, color="#1E293B"), autorange="reversed", automargin=True),
+    apply_editorial_layout(
+        fig,
         height=height,
-        margin=dict(l=6, r=28, t=8, b=34),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
+        margin=dict(l=6, r=40, t=10, b=44),
+        xaxis=dict(showgrid=False, tickangle=-35, tickfont=dict(size=9, color="#64748B")),
+        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), autorange="reversed", automargin=True),
     )
     return fig
 
@@ -615,17 +585,13 @@ def plot_venue_load_or_cancellations(
                 ),
             )
         )
-        fig.update_layout(
-            autosize=True,
-            bargap=0.28,
-            template="plotly_white",
-            xaxis=dict(range=[0, max_c * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.2, color="#1E293B"), automargin=True),
+        apply_editorial_layout(
+            fig,
             height=height,
-            margin=dict(l=6, r=14, t=8, b=22),
-            paper_bgcolor="#FFFFFF",
-            plot_bgcolor="#FFFFFF",
-            font=dict(family=_FONT_FAMILY),
+            bargap=0.28,
+            margin=dict(l=6, r=16, t=10, b=22),
+            xaxis=dict(range=[0, max_c * 1.24 + 1], gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=9.5, color="#64748B")),
+            yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
         )
         return fig
 
@@ -670,25 +636,14 @@ def plot_venue_load_or_cancellations(
                 ),
             )
         )
-    fig.update_layout(
-        autosize=True,
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
         barmode="stack",
         bargap=0.26,
-        template="plotly_white",
-        xaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.1, color="#1E293B"), automargin=True),
-        legend=dict(
-            orientation="h",
-            yanchor="top",
-            y=-0.20,
-            xanchor="center",
-            x=0.5,
-            font=dict(size=8.0, color="#475569"),
-        ),
-        height=height,
-        margin=dict(l=6, r=10, t=8, b=34),
-        paper_bgcolor="#FFFFFF",
-        plot_bgcolor="#FFFFFF",
-        font=dict(family=_FONT_FAMILY),
+        margin=dict(l=6, r=12, t=28, b=22),
+        xaxis=dict(gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=9.5, color="#64748B")),
+        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
     )
     return fig

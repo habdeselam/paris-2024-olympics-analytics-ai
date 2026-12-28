@@ -31,11 +31,11 @@ MEDAL_COLORS: dict[str, str] = {
 
 CONTINENT_COLORS: dict[str, str] = {
     "Europe": "#0F5C6E",
-    "Asia": "#B91C1C",
-    "North America": "#1E293B",
+    "Asia": "#B85D4B",
+    "North America": "#334155",
     "Oceania": "#C59B27",
-    "Africa": "#0369A1",
-    "South America": "#A15E2B",
+    "Africa": "#3B7A9E",
+    "South America": "#8C6D53",
     "Neutral / Special": "#94A3B8",
 }
 
@@ -50,18 +50,18 @@ PARIS_PALETTE: dict[str, Any] = {
     "amber": "#B45309",
     "slate": "#475569",
     "muted": "#64748B",
-    "canvas": "#F4F6F9",
+    "canvas": "#F6F7F9",
     "surface": "#FFFFFF",
     "border": "#E2E8F0",
     "line_cycle": [
         "#0F5C6E",
-        "#B91C1C",
-        "#1E293B",
+        "#334155",
         "#C59B27",
-        "#0369A1",
-        "#6D28D9",
-        "#A15E2B",
+        "#3B7A9E",
+        "#B85D4B",
         "#64748B",
+        "#A15E2B",
+        "#94A3B8",
     ],
 }
 

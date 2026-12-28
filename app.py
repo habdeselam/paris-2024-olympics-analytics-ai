@@ -103,16 +103,26 @@ def build_app() -> gr.Blocks:
         fill_height=True,
     ) as app:
         with gr.Row(elem_classes=["app-shell"]):
-            with gr.Column(scale=0, min_width=174, elem_classes=["side-nav"]):
+            with gr.Column(scale=0, min_width=214, elem_classes=["side-nav"]):
                 nav_buttons = build_vertical_navbar()
 
             with gr.Column(scale=1, elem_classes=["main-workspace"]):
                 with gr.Row(elem_classes=["title-row"]):
                     page_title_html = gr.HTML(
                         value=(
+                            '<div class="exec-header-left">'
+                            '<button id="sidebar-toggle-btn" class="sidebar-toggle-btn" type="button" '
+                            'aria-label="Toggle navigation" aria-expanded="true" title="Toggle navigation">'
+                            '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">'
+                            '<rect x="2" y="3" width="12" height="1.5" rx="0.75" fill="currentColor"/>'
+                            '<rect x="2" y="7.25" width="12" height="1.5" rx="0.75" fill="currentColor"/>'
+                            '<rect x="2" y="11.5" width="12" height="1.5" rx="0.75" fill="currentColor"/>'
+                            '</svg>'
+                            '</button>'
                             f'<h1 id="exec-page-title" class="exec-title">'
                             f"{html.escape(default_page['title'])} &mdash; Paris 2024 Olympic Games"
                             "</h1>"
+                            "</div>"
                         ),
                         elem_classes=["title-text-wrap"],
                     )

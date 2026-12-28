@@ -155,6 +155,35 @@ INITIAL_RESIZE_JS = """() => {
   };
   window.__parisFitPlots = fitPlots;
 
+  const syncSidebarAria = () => {
+    const shell = document.querySelector(".app-shell");
+    const btn = document.getElementById("sidebar-toggle-btn");
+    if (!shell || !btn) return;
+    const expanded = window.innerWidth >= 960
+      ? !shell.classList.contains("sidebar-collapsed")
+      : shell.classList.contains("sidebar-open");
+    btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+  };
+
+  if (!window.__parisSidebarReady) {
+    window.__parisSidebarReady = true;
+    document.addEventListener("click", (evt) => {
+      const btn = evt.target && evt.target.closest ? evt.target.closest("#sidebar-toggle-btn") : null;
+      if (!btn) return;
+      const shell = document.querySelector(".app-shell");
+      if (!shell) return;
+      if (window.innerWidth >= 960) {
+        shell.classList.toggle("sidebar-collapsed");
+      } else {
+        shell.classList.toggle("sidebar-open");
+      }
+      syncSidebarAria();
+      setTimeout(() => fitPlots(), 220);
+    });
+    window.addEventListener("resize", () => syncSidebarAria());
+  }
+  syncSidebarAria();
+
   if (!window.__parisObserversReady) {
     window.__parisObserversReady = true;
     let resizeTimer = null;
@@ -198,6 +227,12 @@ def make_page_switch_js(target_page_id: str) -> str:
     const match = el.id === "nav-" + pid || (el.closest && el.closest("[id]")?.id === "nav-" + pid);
     el.classList.toggle("nav-active", match);
   }});
+  if (window.innerWidth < 960) {{
+    const shell = document.querySelector(".app-shell");
+    if (shell) shell.classList.remove("sidebar-open");
+    const btn = document.getElementById("sidebar-toggle-btn");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }}
   const titleEl = document.getElementById("exec-page-title");
   if (titleEl) titleEl.textContent = titleText;
   const sw = document.getElementById("slicers-wrapper");
@@ -956,21 +991,19 @@ def build_schedule_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_placeholder_page(page_id: str) -> None:
-    """Clean executive placeholder card for upcoming ML pages."""
+    """Clean editorial placeholder card for upcoming ML pages."""
     page = NAV_PAGES_BY_ID[page_id]
     bullets_html = "".join(
-        f"<li style='margin:6px 0;'>{item}</li>" for item in page["bullets"]
+        f"<li style='margin:7px 0; line-height:1.45;'>{item}</li>" for item in page["bullets"]
     )
     gr.HTML(
         f"""
         <div class="placeholder-card">
-            <h3 style="margin:0 0 6px 0; color:#0F172A; font-size:17px;">
+            <div class="placeholder-badge">{page['status_note']}</div>
+            <h3 style="margin:0 0 14px 0; color:#0F172A; font-size:18px; font-weight:700; letter-spacing:-0.02em;">
                 Planned: {page['title']}
             </h3>
-            <p style="margin:0 0 12px 0; color:#64748B; font-size:12px;">
-                {page['status_note']}
-            </p>
-            <ul style="display:inline-block; text-align:left; margin:0; padding-left:18px; color:#334155; font-size:12.5px;">
+            <ul style="display:inline-block; text-align:left; margin:0; padding-left:20px; color:#334155; font-size:13px;">
                 {bullets_html}
             </ul>
         </div>
