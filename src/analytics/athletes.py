@@ -399,7 +399,7 @@ def render_athlete_profile_card_html(
 def plot_age_height_distribution(
     filtered: dict[str, Any],
     mode: str = "age_box",
-    height: int = 180,
+    height: int = 275,
 ) -> go.Figure:
     """Sport-level Age (Box/Violin) or Height (Box, with reporting coverage) distributions."""
     ath = filtered["athletes"]
@@ -465,6 +465,7 @@ def plot_age_height_distribution(
             font=dict(size=8.0, color="#64748B"),
         )
         fig.update_layout(
+            autosize=True,
             template="plotly_white",
             xaxis=dict(
                 title="",
@@ -563,6 +564,7 @@ def plot_age_height_distribution(
         annotation_font=dict(size=8.0, color="#64748B"),
     )
     fig.update_layout(
+        autosize=True,
         template="plotly_white",
         xaxis=dict(
             title="",
@@ -588,7 +590,7 @@ def plot_age_height_distribution(
 def plot_gender_parity_audit(
     filtered: dict[str, Any],
     mode: str = "roles",
-    height: int = 174,
+    height: int = 265,
 ) -> go.Figure:
     """True Gender Parity: Athletes vs. Technical Officials vs. Coaches, or widest gaps by sport."""
     mode = "by_sport" if mode == "by_sport" else "roles"
@@ -639,6 +641,7 @@ def plot_gender_parity_audit(
         )
         fig.add_vline(x=50, layer="below", line_width=1.1, line_dash="dot", line_color="#B91C1C")
         fig.update_layout(
+            autosize=True,
             template="plotly_white",
             xaxis=dict(
                 range=[0, 118],
@@ -723,6 +726,7 @@ def plot_gender_parity_audit(
         annotation_font=dict(size=7.9, color="#B91C1C"),
     )
     fig.update_layout(
+        autosize=True,
         barmode="stack",
         bargap=0.32,
         template="plotly_white",
@@ -754,7 +758,7 @@ def plot_gender_parity_audit(
 def plot_medallist_drivers(
     filtered: dict[str, Any],
     mode: str = "lift",
-    height: int = 174,
+    height: int = 265,
 ) -> go.Figure:
     """Medallist vs. Non-Medallist ML feature lift (%) or Medal conversion rate by Age Group."""
     ath = filtered["athletes"]
@@ -796,6 +800,7 @@ def plot_medallist_drivers(
         )
         max_r = float(grp["rate"].max()) if not grp.empty else 10.0
         fig.update_layout(
+            autosize=True,
             template="plotly_white",
             xaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B")),
             yaxis=dict(
@@ -873,6 +878,7 @@ def plot_medallist_drivers(
 
     fig.add_vline(x=0, line_width=1, line_color="#94A3B8")
     fig.update_layout(
+        autosize=True,
         template="plotly_white",
         xaxis=dict(
             range=[min_x - pad_l, max_x + pad_r],

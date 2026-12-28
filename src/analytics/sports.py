@@ -190,7 +190,7 @@ def compute_sports_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
 def plot_sport_dominance(
     filtered: dict[str, Any],
     mode: str = "open",
-    height: int = 192,
+    height: int = 275,
 ) -> go.Figure:
     """Sport dominance: Most Open, Most Concentrated (Top-3 NOC Share), or Medal Volume."""
     med = filtered["medals"]
@@ -303,6 +303,7 @@ def plot_sport_dominance(
         )
     )
     fig.update_layout(
+        autosize=True,
         bargap=0.28,
         template="plotly_white",
         xaxis=dict(
@@ -325,7 +326,7 @@ def plot_sport_dominance(
 def plot_team_ecosystem(
     filtered: dict[str, Any],
     mode: str = "rosters",
-    height: int = 192,
+    height: int = 275,
 ) -> go.Figure:
     """Team ecosystem: Team counts & median roster sizes, or 100% format mix by sport."""
     mode = "format_mix" if mode == "format_mix" else "rosters"
@@ -370,6 +371,7 @@ def plot_team_ecosystem(
                 )
             )
         fig.update_layout(
+            autosize=True,
             barmode="stack",
             bargap=0.26,
             template="plotly_white",
@@ -441,6 +443,7 @@ def plot_team_ecosystem(
         )
     )
     fig.update_layout(
+        autosize=True,
         bargap=0.28,
         template="plotly_white",
         xaxis=dict(
@@ -462,7 +465,7 @@ def plot_team_ecosystem(
 def plot_irm_and_outcomes(
     filtered: dict[str, Any],
     mode: str = "by_sport",
-    height: int = 172,
+    height: int = 265,
 ) -> go.Figure:
     """Disruptions & outcomes: IRM by Sport, IRM Status Codes, or Qualification Marks."""
     res = filtered["results"]
@@ -495,6 +498,7 @@ def plot_irm_and_outcomes(
         )
         max_v = int(counts.max())
         fig.update_layout(
+            autosize=True,
             bargap=0.28,
             template="plotly_white",
             xaxis=dict(range=[0, max_v * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
@@ -530,6 +534,7 @@ def plot_irm_and_outcomes(
         )
         max_v = int(counts.max())
         fig.update_layout(
+            autosize=True,
             bargap=0.28,
             template="plotly_white",
             xaxis=dict(range=[0, max_v * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
@@ -593,6 +598,7 @@ def plot_irm_and_outcomes(
             )
         )
     fig.update_layout(
+        autosize=True,
         barmode="stack",
         bargap=0.26,
         template="plotly_white",

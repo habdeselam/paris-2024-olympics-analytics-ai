@@ -191,7 +191,7 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
 
 
 def plot_top_countries_medals(
-    filtered: dict[str, Any], top_n: int = 10, sort_by: str = "olympic", height: int = 388
+    filtered: dict[str, Any], top_n: int = 10, sort_by: str = "olympic", height: int = 550
 ) -> go.Figure:
     """Layout A Left Hero: Spacious Top 10 Medal Standings with full country names."""
     cty = filtered["countries_summary"]
@@ -272,6 +272,7 @@ def plot_top_countries_medals(
     )
 
     fig.update_layout(
+        autosize=True,
         barmode="stack",
         bargap=0.28,
         template="plotly_white",
@@ -291,13 +292,14 @@ def plot_top_countries_medals(
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.10,
-            xanchor="center",
-            x=0.5,
-            font=dict(size=9.2, color="#475569"),
+            y=-0.07,
+            xanchor="left",
+            x=0.0,
+            traceorder="normal",
+            font=dict(size=9.0, color="#475569"),
         ),
         height=height,
-        margin=dict(l=8, r=24, t=8, b=42),
+        margin=dict(l=8, r=28, t=8, b=38),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
@@ -306,7 +308,7 @@ def plot_top_countries_medals(
 
 
 def plot_daily_medals_or_format(
-    filtered: dict[str, Any], mode: str = "daily", height: int = 174
+    filtered: dict[str, Any], mode: str = "daily", height: int = 265
 ) -> go.Figure:
     """Layout A Top-Right: Daily Medals Awarded (#5) OR Solo vs. Team Format Mix (#8)."""
     med = filtered["medals"]
@@ -357,6 +359,7 @@ def plot_daily_medals_or_format(
                 )
             )
         fig.update_layout(
+            autosize=True,
             barmode="stack",
             bargap=0.26,
             template="plotly_white",
@@ -430,6 +433,7 @@ def plot_daily_medals_or_format(
     )
 
     fig.update_layout(
+        autosize=True,
         barmode="stack",
         bargap=0.2,
         template="plotly_white",
@@ -465,7 +469,7 @@ def plot_daily_medals_or_format(
 
 
 def plot_medal_distribution_donut(
-    filtered: dict[str, Any], mode: str = "tier", height: int = 174
+    filtered: dict[str, Any], mode: str = "tier", height: int = 260
 ) -> go.Figure:
     """Layout A Bottom-Right-Left [Rubric]: Donut switchable across Tier / Continent / Format."""
     med = filtered["medals"]
@@ -522,25 +526,27 @@ def plot_medal_distribution_donut(
         font=dict(size=15, color="#0F172A"),
     )
     fig.update_layout(
+        autosize=True,
         template="plotly_white",
         showlegend=True,
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.02,
+            y=-0.04,
             xanchor="center",
             x=0.5,
-            font=dict(size=8.0, color="#475569"),
+            entrywidth=42,
+            font=dict(size=7.8, color="#475569"),
         ),
         height=height,
-        margin=dict(l=4, r=4, t=6, b=24),
+        margin=dict(l=4, r=4, t=6, b=26),
         paper_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
     )
     return fig
 
 
-def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 6) -> str:
+def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 8) -> str:
     """Layout A Bottom-Right-Right: Compact Power BI Top Multi-Medal Stars leaderboard."""
     am = filtered["athlete_medals"]
     if am.empty:

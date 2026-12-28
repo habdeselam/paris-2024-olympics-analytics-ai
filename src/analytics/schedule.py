@@ -86,6 +86,7 @@ def _short_venue(name: str, max_len: int = 18) -> str:
         .replace("Geoffroy-Guichard Stadium", "St-Étienne")
         .replace("Marseille Marina", "Marseille")
         .replace("St-Quentin Velodrome", "St-Quentin")
+        .replace("Stade Roland-Garros", "Roland-Garros")
     )
     return s if len(s) <= max_len else s[: max_len - 1].rstrip() + "…"
 
@@ -205,7 +206,7 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
 def plot_venue_map(
     filtered: dict[str, Any],
     region_view: str = "paris",
-    height: int = 192,
+    height: int = 275,
 ) -> go.Figure:
     """Interactive Scattermap of the 35 geocoded venues (Paris / All France / Tahiti)."""
     sch = filtered["schedules"]
@@ -213,9 +214,9 @@ def plot_venue_map(
     region_view = region_view if region_view in ("paris", "france", "tahiti") else "paris"
 
     presets = {
-        "paris": (dict(lat=48.875, lon=2.30), 9.6, "Venue Map — Paris & Île-de-France"),
-        "france": (dict(lat=46.1, lon=2.2), 3.6, "Venue Map — All France Footprint"),
-        "tahiti": (dict(lat=-17.847, lon=-149.267), 9.5, "Venue Map — Teahupo'o, Tahiti"),
+        "paris": (dict(lat=48.865, lon=2.31), 9.9, "Venue Map — Paris & Île-de-France"),
+        "france": (dict(lat=45.9, lon=2.4), 3.5, "Venue Map — All France Footprint"),
+        "tahiti": (dict(lat=-17.847, lon=-149.267), 9.8, "Venue Map — Teahupo'o, Tahiti"),
     }
     center, zoom, title = presets[region_view]
 
@@ -291,14 +292,15 @@ def plot_venue_map(
         )
 
     fig.update_layout(
+        autosize=True,
         map=dict(style="carto-positron", center=center, zoom=zoom),
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=0.01,
-            xanchor="center",
-            x=0.5,
-            bgcolor="rgba(255,255,255,0.88)",
+            yanchor="top",
+            y=0.98,
+            xanchor="left",
+            x=0.01,
+            bgcolor="rgba(255,255,255,0.90)",
             font=dict(size=7.8, color="#334155"),
         ),
         height=height,
@@ -312,7 +314,7 @@ def plot_venue_map(
 def plot_schedule_gantt(
     filtered: dict[str, Any],
     mode: str = "spans",
-    height: int = 192,
+    height: int = 275,
 ) -> go.Figure:
     """Competition Schedule Gantt (sport spans + gold final diamonds) or Daily Sessions Pace."""
     sch = filtered["schedules"]
@@ -358,6 +360,7 @@ def plot_schedule_gantt(
                 )
             )
         fig.update_layout(
+            autosize=True,
             barmode="stack",
             bargap=0.2,
             template="plotly_white",
@@ -455,6 +458,7 @@ def plot_schedule_gantt(
         )
 
     fig.update_layout(
+        autosize=True,
         bargap=0.30,
         template="plotly_white",
         xaxis=dict(
@@ -484,7 +488,7 @@ def plot_schedule_gantt(
 def plot_schedule_load_heatmap(
     filtered: dict[str, Any],
     mode: str = "all",
-    height: int = 172,
+    height: int = 265,
 ) -> go.Figure:
     """Day × Paris local-hour heatmap of scheduled sessions (All vs. Medal Sessions)."""
     sch = filtered["schedules"]
@@ -539,6 +543,7 @@ def plot_schedule_load_heatmap(
         ]
     )
     fig.update_layout(
+        autosize=True,
         template="plotly_white",
         xaxis=dict(showgrid=False, tickangle=-35, tickfont=dict(size=7.6, color="#64748B")),
         yaxis=dict(showgrid=False, tickfont=dict(size=7.8, color="#1E293B"), autorange="reversed", automargin=True),
@@ -554,7 +559,7 @@ def plot_schedule_load_heatmap(
 def plot_venue_load_or_cancellations(
     filtered: dict[str, Any],
     mode: str = "venues",
-    height: int = 172,
+    height: int = 265,
 ) -> go.Figure:
     """Top 10 Venues by Session Load OR Cancelled Sessions audit by Sport & Venue."""
     sch = filtered["schedules"]
@@ -611,6 +616,7 @@ def plot_venue_load_or_cancellations(
             )
         )
         fig.update_layout(
+            autosize=True,
             bargap=0.28,
             template="plotly_white",
             xaxis=dict(range=[0, max_c * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
@@ -665,6 +671,7 @@ def plot_venue_load_or_cancellations(
             )
         )
     fig.update_layout(
+        autosize=True,
         barmode="stack",
         bargap=0.26,
         template="plotly_white",

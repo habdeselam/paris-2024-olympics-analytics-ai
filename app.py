@@ -1,4 +1,6 @@
-"""Gradio entry point — Executive Power BI full-viewport Paris 2024 dashboard."""
+"""Gradio entry point — Executive Power BI Paris 2024 dashboard (zero gr.State, instant JS tabs)."""
+
+import html
 
 import gradio as gr
 
@@ -11,22 +13,27 @@ from src.analytics.filters import (
 )
 from src.ui.tabs import (
     DEFAULT_PAGE_ID,
-    LIVE_ANALYTICS_IDS,
+    INITIAL_RESIZE_JS,
     NAV_PAGES,
     NAV_PAGES_BY_ID,
     build_athletes_profile_only_update,
     build_athletes_search_update,
     build_athletes_tab,
     build_geography_tab,
-    build_global_slicer_update,
+    build_global_slicer_update_all,
     build_overview_tab,
     build_placeholder_page,
     build_schedule_tab,
+    build_scope_pill_html,
     build_slicers_bar,
     build_sports_tab,
     build_vertical_navbar,
-    make_page_switch_fn,
-    render_active_tab_tuple,
+    make_page_switch_js,
+    render_athletes_outputs,
+    render_geography_outputs,
+    render_overview_outputs,
+    render_schedule_outputs,
+    render_sports_outputs,
     update_ath_dist,
     update_ath_driver,
     update_ath_parity,
@@ -46,10 +53,10 @@ from src.ui.tabs import (
     update_sp_results,
     update_sp_team,
 )
-from src.ui.theme import CUSTOM_CSS, build_gradio_theme, build_page_header_html
+from src.ui.theme import CUSTOM_CSS, build_gradio_theme
 
 
-def _reset_and_refresh(active_page_id: str) -> tuple:
+def _reset_and_refresh() -> tuple:
     default_slicers = ([], [], [], [], [], list(ALL_MEDAL_TYPES))
     default_ov_toggles = ("olympic", "daily", "tier")
     default_geo_toggles = ("medals", "log", "treemap", "continents")
@@ -58,23 +65,13 @@ def _reset_and_refresh(active_page_id: str) -> tuple:
     default_sp_toggles = ("open", "rosters", "by_sport", "finals")
     default_sch_toggles = ("paris", "spans", "all", "venues")
 
-    page = NAV_PAGES_BY_ID.get(active_page_id, NAV_PAGES_BY_ID[DEFAULT_PAGE_ID])
-    scope = "All Paris 2024" if page["show_filters"] else ""
-    header_html = build_page_header_html(page["title"], scope)
-
-    filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY) if page["show_filters"] else None
-    new_synced = {active_page_id: DEFAULT_FILTER_KEY} if active_page_id in LIVE_ANALYTICS_IDS else {}
-    tab_updates = render_active_tab_tuple(
-        active_page_id,
-        filtered,
-        *default_ov_toggles,
-        *default_geo_toggles,
-        default_search,
-        None,
-        *default_ath_toggles,
-        *default_sp_toggles,
-        *default_sch_toggles,
-    )
+    filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY)
+    scope_html = build_scope_pill_html("All Paris 2024")
+    ov_u = render_overview_outputs(filtered, *default_ov_toggles)
+    geo_u = render_geography_outputs(filtered, *default_geo_toggles)
+    ath_u = render_athletes_outputs(filtered, default_search, None, *default_ath_toggles)
+    sp_u = render_sports_outputs(filtered, *default_sp_toggles)
+    sch_u = render_schedule_outputs(filtered, *default_sch_toggles)
 
     return (
         *default_slicers,
@@ -84,14 +81,17 @@ def _reset_and_refresh(active_page_id: str) -> tuple:
         *default_ath_toggles,
         *default_sp_toggles,
         *default_sch_toggles,
-        new_synced,
-        header_html,
-        *tab_updates,
+        scope_html,
+        *ov_u,
+        *geo_u,
+        *ath_u,
+        *sp_u,
+        *sch_u,
     )
 
 
 def build_app() -> gr.Blocks:
-    """Assemble full-viewport Power BI shell with lazy tabs, LRU cache & 1-plot callbacks."""
+    """Assemble full-viewport Power BI shell with eager tabs and pure JS tab switching."""
     datasets = load_datasets()
     filter_options = get_filter_options(datasets)
     initial_filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY)
@@ -102,37 +102,41 @@ def build_app() -> gr.Blocks:
         fill_width=True,
         fill_height=True,
     ) as app:
-        active_page = gr.State(DEFAULT_PAGE_ID)
-        synced_tabs = gr.State({DEFAULT_PAGE_ID: DEFAULT_FILTER_KEY})
-
         with gr.Row(elem_classes=["app-shell"]):
             with gr.Column(scale=0, min_width=174, elem_classes=["side-nav"]):
                 nav_buttons = build_vertical_navbar()
 
             with gr.Column(scale=1, elem_classes=["main-workspace"]):
                 with gr.Row(elem_classes=["title-row"]):
-                    page_header = gr.HTML(
-                        value=build_page_header_html(
-                            default_page["title"], "All Paris 2024"
-                        )
+                    page_title_html = gr.HTML(
+                        value=(
+                            f'<h1 id="exec-page-title" class="exec-title">'
+                            f"{html.escape(default_page['title'])} &mdash; Paris 2024 Olympic Games"
+                            "</h1>"
+                        ),
+                        elem_classes=["title-text-wrap"],
+                    )
+                    scope_pill_html = gr.HTML(
+                        value=build_scope_pill_html("All Paris 2024"),
+                        elem_classes=["scope-pill-wrap"],
                     )
                     reset_btn = gr.Button(
                         "Reset Filters",
                         variant="secondary",
                         size="sm",
-                        visible=bool(default_page["show_filters"]),
+                        elem_id="reset-slicer-btn",
                         elem_classes=["reset-slicer-btn"],
                         scale=0,
                         min_width=92,
                     )
 
                 with gr.Column(
-                    visible=bool(default_page["show_filters"]),
+                    visible=True,
+                    elem_id="slicers-wrapper",
                     elem_classes=["slicers-row-wrap"],
-                ) as filter_wrapper:
+                ):
                     filters = build_slicers_bar(filter_options)
 
-                page_containers: list[gr.Column] = []
                 overview: dict = {}
                 geography: dict = {}
                 athletes: dict = {}
@@ -140,22 +144,24 @@ def build_app() -> gr.Blocks:
                 schedule: dict = {}
                 for page in NAV_PAGES:
                     pid = page["id"]
+                    active_cls = "page-active" if pid == DEFAULT_PAGE_ID else "page-inactive"
                     with gr.Column(
-                        visible=(pid == DEFAULT_PAGE_ID), elem_classes=["page-body"]
-                    ) as container:
+                        visible=True,
+                        elem_id=f"page-{pid}",
+                        elem_classes=["page-body", active_cls],
+                    ):
                         if pid == "analytics_overview":
                             overview = build_overview_tab(initial_filtered)
                         elif pid == "analytics_geography":
-                            geography = build_geography_tab()
+                            geography = build_geography_tab(initial_filtered)
                         elif pid == "analytics_athletes":
-                            athletes = build_athletes_tab()
+                            athletes = build_athletes_tab(initial_filtered)
                         elif pid == "analytics_sports":
-                            sports = build_sports_tab()
+                            sports = build_sports_tab(initial_filtered)
                         elif pid == "analytics_schedule":
-                            schedule = build_schedule_tab()
+                            schedule = build_schedule_tab(initial_filtered)
                         else:
                             build_placeholder_page(pid)
-                    page_containers.append(container)
 
         global_slicers = [
             filters["countries"],
@@ -238,9 +244,21 @@ def build_app() -> gr.Blocks:
             *schedule_outputs,
         ]
 
-        # 1. Left sidebar page switching (27 inputs -> 45 outputs; instant skip when synced)
-        ordered_nav_btns = [nav_buttons[p["id"]] for p in NAV_PAGES]
-        nav_inputs = [
+        # 1. Pure client-side <5 ms tab switching (zero Python round-trip, zero gr.State)
+        for page in NAV_PAGES:
+            pid = page["id"]
+            nav_buttons[pid].click(
+                fn=None,
+                inputs=[],
+                outputs=[],
+                js=make_page_switch_js(pid),
+            )
+
+        # Ensure initial Tab 1 charts fill 100% card width immediately on mount
+        app.load(fn=None, inputs=[], outputs=[], js=INITIAL_RESIZE_JS)
+
+        # 2. Global top slicers (26 inputs -> 27 outputs: scope pill + all 5 eager tabs)
+        all_ui_inputs = [
             *global_slicers,
             *overview_toggles,
             *geography_toggles,
@@ -250,33 +268,11 @@ def build_app() -> gr.Blocks:
             *sports_toggles,
             *schedule_toggles,
         ]
-        nav_outputs = [
-            active_page,
-            synced_tabs,
-            page_header,
-            filter_wrapper,
-            reset_btn,
-            *page_containers,
-            *ordered_nav_btns,
-            *all_tab_outputs,
-        ]
-        for page in NAV_PAGES:
-            pid = page["id"]
-            nav_buttons[pid].click(
-                fn=make_page_switch_fn(pid),
-                inputs=[synced_tabs, *nav_inputs],
-                outputs=nav_outputs,
-                show_progress="hidden",
-            )
-
-        # 2. Global top slicers (27 inputs -> 28 outputs; updates active tab & invalidates others)
-        slicer_inputs = [active_page, *nav_inputs]
-        slicer_outputs = [synced_tabs, page_header, *all_tab_outputs]
         for component in global_slicers:
             component.change(
-                fn=build_global_slicer_update,
-                inputs=slicer_inputs,
-                outputs=slicer_outputs,
+                fn=build_global_slicer_update_all,
+                inputs=all_ui_inputs,
+                outputs=[scope_pill_html, *all_tab_outputs],
             )
 
         # 3. Surgical 1-plot local toggle callbacks (0.0 ms cache hits, hidden progress)
@@ -405,7 +401,7 @@ def build_app() -> gr.Blocks:
             show_progress="hidden",
         )
 
-        # 4. Reset Filters (no duplicate athlete_picker output)
+        # 4. Reset Filters (zero gr.State, no duplicate athlete_picker output)
         reset_controls = [
             *global_slicers,
             *overview_toggles,
@@ -417,8 +413,8 @@ def build_app() -> gr.Blocks:
         ]
         reset_btn.click(
             fn=_reset_and_refresh,
-            inputs=[active_page],
-            outputs=[*reset_controls, synced_tabs, page_header, *all_tab_outputs],
+            inputs=[],
+            outputs=[*reset_controls, scope_pill_html, *all_tab_outputs],
         )
 
     return app

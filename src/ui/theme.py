@@ -160,7 +160,9 @@ html, body {
     color: #0F172A !important;
 }
 
-.side-nav button.primary {
+.side-nav button.primary,
+.side-nav button.nav-active,
+.side-nav .nav-active button {
     background: #FFFFFF !important;
     color: #0F172A !important;
     font-weight: 700 !important;
@@ -203,6 +205,8 @@ html, body {
     gap: 5px !important;
     margin: 0 !important;
     box-sizing: border-box !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
 }
 
 .main-workspace > div,
@@ -219,13 +223,24 @@ html, body {
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
-    justify-content: space-between !important;
-    gap: 10px !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
     padding: 0 !important;
     margin: 0 !important;
     min-height: 26px !important;
     max-height: 30px !important;
     flex: 0 0 auto !important;
+}
+
+.title-text-wrap,
+.scope-pill-wrap {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
 }
 
 .exec-title-wrap {
@@ -258,6 +273,7 @@ html, body {
 }
 
 .reset-slicer-btn {
+    margin-left: auto !important;
     background: #FFFFFF !important;
     color: #334155 !important;
     border: 1px solid #CBD5E1 !important;
@@ -287,16 +303,26 @@ html, body {
 }
 
 .slicers-row {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    align-items: flex-end !important;
+    display: grid !important;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) 128px !important;
     gap: 6px !important;
+    align-items: end !important;
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
 }
 
+.slicer-col {
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.slicers-row > div,
 .slicers-row .block,
 .slicers-row .form {
     background: transparent !important;
@@ -403,6 +429,14 @@ html, body {
     padding: 0 !important;
     margin: 0 !important;
     overflow: hidden !important;
+}
+
+.page-body.page-inactive {
+    display: none !important;
+}
+
+.page-body.page-active {
+    display: flex !important;
 }
 
 .kpi-row-wrap {
@@ -541,8 +575,27 @@ html, body {
     display: none !important;
 }
 
+.viz-card .plot-container,
+.viz-card .js-plotly-plot {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+}
+
+.card-header .card-title-wrap {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+}
+
+.card-header .card-toggle {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: fit-content !important;
+}
+
 .viz-card > .plot-container,
-.viz-card > .block.svelte-12cmxck,
 .viz-card .plot-wrap {
     flex: 1 1 0% !important;
     min-height: 0 !important;
@@ -960,7 +1013,7 @@ html, body {
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    max-height: 146px;
+    max-height: 245px;
 }
 
 .results-table {
@@ -1051,7 +1104,7 @@ footer {
         max-width: 100% !important;
     }
     .slicers-row {
-        flex-wrap: wrap !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
 }
 """

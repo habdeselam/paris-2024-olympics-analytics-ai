@@ -209,7 +209,7 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
 def plot_world_choropleth(
     filtered: dict[str, Any],
     metric: str = "medals",
-    height: int = 192,
+    height: int = 275,
 ) -> go.Figure:
     """Interactive Natural Earth choropleth switched across Medals / ROI / Athletes."""
     cty = filtered["countries_summary"]
@@ -356,6 +356,7 @@ def plot_world_choropleth(
             )
 
     fig.update_layout(
+        autosize=True,
         geo=geo_cfg,
         template="plotly_white",
         height=height,
@@ -369,7 +370,7 @@ def plot_world_choropleth(
 def plot_delegation_roi_scatter(
     filtered: dict[str, Any],
     scale: str = "log",
-    height: int = 192,
+    height: int = 275,
 ) -> go.Figure:
     """Delegation ROI scatter: Athletes vs. Medals with selection-average reference line."""
     cty = filtered["countries_summary"]
@@ -472,12 +473,14 @@ def plot_delegation_roi_scatter(
                 )
             )
             fig.add_annotation(
-                x=np.log10(x_line[-1]) if scale == "log" else x_line[-1],
-                y=np.log10(y_line[-1]) if scale == "log" else y_line[-1],
+                xref="paper",
+                yref="paper",
+                x=0.02,
+                y=0.97,
                 text=f"Avg {avg_rate * 100.0:.1f}/100 ath",
                 showarrow=False,
-                xanchor="right",
-                yshift=-10,
+                xanchor="left",
+                yanchor="top",
                 font=dict(size=8.0, color="#64748B"),
             )
 
@@ -506,7 +509,7 @@ def plot_delegation_roi_scatter(
         yv = float(r["total_medals"])
         if scale == "log":
             px, py = float(np.log10(max(xv, 1.0))), float(np.log10(max(yv, 1.0)))
-            too_close = any(((px - ox) ** 2 + (py - oy) ** 2) ** 0.5 < 0.22 for ox, oy in placed_pts)
+            too_close = any(((px - ox) ** 2 + (py - oy) ** 2) ** 0.5 < 0.45 for ox, oy in placed_pts)
         else:
             px, py = xv / x_span, yv / y_span
             too_close = any(((px - ox) ** 2 + (py - oy) ** 2) ** 0.5 < 0.08 for ox, oy in placed_pts)
@@ -517,7 +520,7 @@ def plot_delegation_roi_scatter(
         lbl_txt.append(str(code))
         lbl_pos.append(positions[len(placed_pts) % len(positions)])
         placed_pts.append((px, py))
-        if len(placed_pts) >= 5:
+        if len(placed_pts) >= 4:
             break
 
     if lbl_x:
@@ -535,6 +538,7 @@ def plot_delegation_roi_scatter(
         )
 
     fig.update_layout(
+        autosize=True,
         template="plotly_white",
         xaxis=dict(
             title=dict(text="Athletes", font=dict(size=8.6, color="#64748B"), standoff=4),
@@ -553,13 +557,13 @@ def plot_delegation_roi_scatter(
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.30,
+            y=-0.24,
             xanchor="center",
             x=0.5,
-            font=dict(size=7.8, color="#475569"),
+            font=dict(size=8.0, color="#475569"),
         ),
         height=height,
-        margin=dict(l=36, r=12, t=8, b=48),
+        margin=dict(l=38, r=14, t=8, b=52),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -570,7 +574,7 @@ def plot_delegation_roi_scatter(
 def plot_medal_hierarchy(
     filtered: dict[str, Any],
     mode: str = "treemap",
-    height: int = 172,
+    height: int = 265,
 ) -> go.Figure:
     """Continent -> Country -> Sport medal hierarchy (Treemap or Sunburst)."""
     med = filtered["medals"]
@@ -658,6 +662,7 @@ def plot_medal_hierarchy(
 
     fig = go.Figure(data=[trace])
     fig.update_layout(
+        autosize=True,
         template="plotly_white",
         height=height,
         margin=dict(l=4, r=4, t=4, b=4),
@@ -670,7 +675,7 @@ def plot_medal_hierarchy(
 def plot_continental_or_compare_or_migration(
     filtered: dict[str, Any],
     mode: str = "continents",
-    height: int = 172,
+    height: int = 265,
 ) -> go.Figure:
     """Switchable bottom-right visual: Continental G/S/B, NOC Compare, or Talent Flow."""
     mode = mode if mode in ("continents", "noc_compare", "migration") else "continents"
@@ -752,6 +757,7 @@ def plot_continental_or_compare_or_migration(
             ]
         )
         fig.update_layout(
+            autosize=True,
             template="plotly_white",
             height=height,
             margin=dict(l=8, r=8, t=6, b=8),
@@ -820,6 +826,7 @@ def plot_continental_or_compare_or_migration(
             )
 
         fig.update_layout(
+            autosize=True,
             barmode="group",
             bargap=0.2,
             bargroupgap=0.06,
@@ -900,6 +907,7 @@ def plot_continental_or_compare_or_migration(
         )
 
     fig.update_layout(
+        autosize=True,
         barmode="group",
         bargap=0.22,
         bargroupgap=0.06,
