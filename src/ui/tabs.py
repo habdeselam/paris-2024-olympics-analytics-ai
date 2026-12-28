@@ -653,7 +653,8 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
                 with gr.Column(scale=6, elem_classes=["viz-card"]):
                     _card_header("Top Multi-Medal Stars")
                     stars_html = gr.HTML(
-                        value=render_top_stars_table_html(initial_filtered, top_n=8)
+                        value=render_top_stars_table_html(initial_filtered, top_n=8),
+                        elem_classes=["stars-card-wrap"],
                     )
 
     return {
@@ -849,7 +850,10 @@ def build_sports_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
                 [("Finals", "finals"), ("Semis", "semis"), ("IRM", "irm"), ("All", "all")],
                 "finals",
             )
-            results_html = gr.HTML(value=results_val)
+            results_html = gr.HTML(
+                value=results_val,
+                elem_classes=["results-card-wrap"],
+            )
 
     return {
         "kpi_html": sp_kpi_html,

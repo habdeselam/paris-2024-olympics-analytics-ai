@@ -57,7 +57,8 @@ html, body {
     }
     .main-workspace {
         height: 100vh !important;
-        overflow: hidden !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
     }
 }
 
@@ -73,6 +74,7 @@ html, body {
     padding: 10px 7px 10px 7px !important;
     display: flex !important;
     flex-direction: column !important;
+    flex-wrap: nowrap !important;
     gap: 2px !important;
     box-shadow: none !important;
     box-sizing: border-box !important;
@@ -202,6 +204,7 @@ html, body {
     padding: 5px 10px 6px 10px !important;
     display: flex !important;
     flex-direction: column !important;
+    flex-wrap: nowrap !important;
     gap: 5px !important;
     margin: 0 !important;
     box-sizing: border-box !important;
@@ -304,7 +307,7 @@ html, body {
 
 .slicers-row {
     display: grid !important;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) 128px !important;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1fr) 150px !important;
     gap: 6px !important;
     align-items: end !important;
     width: 100% !important;
@@ -313,6 +316,7 @@ html, body {
 }
 
 .slicer-col {
+    flex-wrap: nowrap !important;
     min-width: 0 !important;
     width: 100% !important;
     padding: 0 !important;
@@ -333,7 +337,9 @@ html, body {
     min-width: 0 !important;
 }
 
+.slicer-dd span[data-testid="block-info"],
 .slicer-dd label > span,
+.medal-slicer span[data-testid="block-info"],
 .medal-slicer > span {
     display: block !important;
     background: transparent !important;
@@ -380,19 +386,24 @@ html, body {
     margin: 1px 2px 1px 0 !important;
 }
 
+.medal-slicer {
+    overflow: visible !important;
+}
+
 .medal-slicer .wrap {
     display: flex !important;
     flex-wrap: nowrap !important;
     gap: 4px !important;
     margin: 0 !important;
     padding: 0 !important;
+    overflow: visible !important;
 }
 
 .medal-slicer label {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    padding: 2px 6px !important;
+    padding: 2px 5px !important;
     margin: 0 !important;
     height: 27px !important;
     display: inline-flex !important;
@@ -421,14 +432,15 @@ html, body {
 
 /* ---------- Page Body & Zero-Overlap Bento Grid ---------- */
 .page-body {
-    flex: 1 1 0% !important;
+    flex: 1 0 auto !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
+    flex-wrap: nowrap !important;
     gap: 6px !important;
     padding: 0 !important;
     margin: 0 !important;
-    overflow: hidden !important;
+    overflow: visible !important;
 }
 
 .page-body.page-inactive {
@@ -448,7 +460,7 @@ html, body {
 }
 
 .viz-grid-row {
-    flex: 1 1 0% !important;
+    flex: 1 0 auto !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: row !important;
@@ -457,15 +469,23 @@ html, body {
     margin: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
-    overflow: hidden !important;
+    overflow: visible !important;
 }
 
 .geo-top-row {
-    flex: 11 1 0% !important;
+    flex: 11 0 auto !important;
+}
+
+.geo-top-row > .viz-card {
+    min-height: 314px !important;
 }
 
 .geo-bottom-row {
-    flex: 10 1 0% !important;
+    flex: 10 0 auto !important;
+}
+
+.geo-bottom-row > .viz-card {
+    min-height: 304px !important;
 }
 
 .viz-card {
@@ -475,14 +495,24 @@ html, body {
     padding: 3px 6px 2px 6px !important;
     margin: 0 !important;
     min-width: 0 !important;
-    min-height: 0 !important;
-    height: 100% !important;
+    min-height: 296px !important;
+    height: auto !important;
     display: flex !important;
     flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
     overflow: hidden !important;
     position: relative !important;
     box-shadow: none !important;
     box-sizing: border-box !important;
+}
+
+.viz-card > div:not(.card-header):not(.ath-search-row) {
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
 }
 
 .card-header {
@@ -619,7 +649,7 @@ html, body {
 
 /* ---------- Layout A: 3-Panel Hero Grid ---------- */
 .hero-layout-row {
-    flex: 1 1 0% !important;
+    flex: 1 0 auto !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: row !important;
@@ -628,38 +658,43 @@ html, body {
     margin: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
-    overflow: hidden !important;
+    overflow: visible !important;
 }
 
 .hero-left-col {
-    height: 100% !important;
+    height: auto !important;
+    min-height: 608px !important;
     display: flex !important;
     flex-direction: column !important;
-    min-height: 0 !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
     min-width: 0 !important;
     margin: 0 !important;
     padding: 3px 6px 2px 6px !important;
 }
 
 .hero-right-col {
-    height: 100% !important;
+    height: auto !important;
+    min-height: 608px !important;
     display: flex !important;
     flex-direction: column !important;
+    flex-wrap: nowrap !important;
     gap: 8px !important;
-    min-height: 0 !important;
     min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
 }
 
 .hero-right-top {
-    flex: 1 1 0% !important;
-    min-height: 0 !important;
+    flex: 1 0 auto !important;
+    min-height: 304px !important;
+    height: auto !important;
+    flex-wrap: nowrap !important;
     overflow: hidden !important;
 }
 
 .hero-right-bottom {
-    flex: 1 1 0% !important;
+    flex: 1 0 auto !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: row !important;
@@ -668,10 +703,23 @@ html, body {
     margin: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
-    overflow: hidden !important;
+    overflow: visible !important;
+}
+
+.hero-right-bottom > .viz-card {
+    min-height: 296px !important;
+    height: auto !important;
 }
 
 /* ---------- Compact Power BI Top Multi-Medal Stars Table ---------- */
+.stars-card-wrap,
+.results-card-wrap {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+    width: 100% !important;
+    overflow: hidden !important;
+}
+
 .stars-card {
     background: #FFFFFF;
     padding: 2px 3px 0 3px;
@@ -680,7 +728,7 @@ html, body {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow-y: auto;
     font-family: "Segoe UI", Inter, sans-serif;
 }
 
