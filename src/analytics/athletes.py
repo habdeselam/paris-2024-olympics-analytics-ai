@@ -25,7 +25,7 @@ def _chart_title(headline: str) -> dict[str, Any]:
 
 def _empty_figure(
     headline: str,
-    height: int = 200,
+    height: int = 176,
     message: str = "No data matches current filters",
 ) -> go.Figure:
     fig = go.Figure()
@@ -36,15 +36,14 @@ def _empty_figure(
         xref="paper",
         yref="paper",
         showarrow=False,
-        font=dict(size=11, color=PARIS_PALETTE["muted"]),
+        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
     )
     fig.update_layout(
-        title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(visible=False),
         yaxis=dict(visible=False),
         height=height,
-        margin=dict(l=12, r=12, t=28, b=12),
+        margin=dict(l=10, r=10, t=8, b=10),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -112,7 +111,7 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         fem_pct = float((ath["gender"] == "Female").mean() * 100.0)
         med_age = ath["age"].median()
         age_txt = f"Med {med_age:.1f}y" if pd.notna(med_age) else "Age N/A"
-        ath_sub = f"{fem_pct:.1f}% female · {age_txt}"
+        ath_sub = f"{fem_pct:.1f}% fem · {age_txt}"
     else:
         ath_sub = "No matching athletes"
 
@@ -121,15 +120,15 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     co_str = f"{float((co['gender'] == 'Female').mean() * 100.0):.1f}%" if n_co > 0 else "—"
     to_str = f"{float((to['gender'] == 'Female').mean() * 100.0):.1f}%" if n_to > 0 else "—"
     parity_val = f"{co_str} / {to_str}"
-    parity_sub = f"Female coaches ({n_co:,}) vs. officials ({n_to:,})"
+    parity_sub = f"Coaches ({n_co:,}) · Off. ({n_to:,})"
 
     # 3. Age Span
     if n_ath > 0 and ath["age"].notna().any():
         min_age = float(ath["age"].min())
         max_age = float(ath["age"].max())
         age_ext = int(ath["is_age_extreme"].fillna(False).astype(bool).sum())
-        span_val = f"{min_age:.0f} – {max_age:.0f}y"
-        span_sub = f"{age_ext:,} sport-age extremes (|z| ≥ 2.5)"
+        span_val = f"{min_age:.0f}–{max_age:.0f}y"
+        span_sub = f"{age_ext:,} extremes (|z|≥2.5)"
     else:
         span_val = "—"
         span_sub = "No age observations"
@@ -140,9 +139,9 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         n_h = int(len(h_valid))
         h_cov = n_h / n_ath * 100.0
         h_ext = int(ath["is_height_extreme"].fillna(False).astype(bool).sum())
-        med_h_txt = f"Med {float(h_valid.median()):.0f} cm" if n_h > 0 else "No values"
+        med_h_txt = f"Med {float(h_valid.median()):.0f}cm" if n_h > 0 else "No values"
         h_val = f"{h_cov:.1f}%"
-        h_sub = f"{n_h:,} reported · {med_h_txt} ({h_ext:,} ext.)"
+        h_sub = f"{n_h:,} valid · {med_h_txt}"
     else:
         h_cov = 0.0
         h_val = "—"
@@ -159,21 +158,21 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             med_ev = float(med_df["num_events"].fillna(0).mean())
             non_ev = float(non_df["num_events"].fillna(0).mean())
             lift_val = f"{med_team_pct:.0f}% Team"
-            lift_sub = f"vs {non_team_pct:.0f}% non-med · {med_ev:.2f} vs {non_ev:.2f} ev"
+            lift_sub = f"vs {non_team_pct:.0f}% · {med_ev:.1f} vs {non_ev:.1f} ev"
         elif not med_df.empty:
             med_team_pct = float(med_df["is_team_athlete"].fillna(False).astype(bool).mean() * 100.0)
             lift_val = f"{med_team_pct:.0f}% Team"
-            lift_sub = f"{len(med_df):,} medallists (no non-medallists)"
+            lift_sub = f"{len(med_df):,} medallists"
         else:
             lift_val = "—"
-            lift_sub = "No medallists in selection"
+            lift_sub = "No medallists"
     else:
         lift_val = "—"
         lift_sub = "No matching athletes"
 
     return [
         {"key": "athletes", "title": "Athletes", "value": n_ath, "value_fmt": f"{n_ath:,}", "subtitle": ath_sub},
-        {"key": "countries", "title": "Coach / Official Parity", "value": n_co + n_to, "value_fmt": parity_val, "subtitle": parity_sub},
+        {"key": "countries", "title": "Staff Parity (F%)", "value": n_co + n_to, "value_fmt": parity_val, "subtitle": parity_sub},
         {"key": "medals", "title": "Age Span", "value": n_ath, "value_fmt": span_val, "subtitle": span_sub},
         {"key": "sports", "title": "Height Coverage", "value": h_cov, "value_fmt": h_val, "subtitle": h_sub},
         {"key": "events", "title": "Medallist Lift", "value": n_ath, "value_fmt": lift_val, "subtitle": lift_sub},
@@ -218,10 +217,10 @@ def get_athlete_choices(
     for row in sorted_df.itertuples(index=False):
         name = _clean_text(row.name_tv) or _clean_text(row.name) or str(row.code)
         noc = _clean_text(row.country_code)
-        disc = _short_sport(_clean_text(row.primary_discipline), 18)
         tm = int(row.total_medals) if pd.notna(row.total_medals) else 0
         star = f" ★{tm}" if tm > 0 else ""
-        label = f"{name} ({noc} · {disc}){star}"
+        short_name = name if len(name) <= 18 else name[:17].rstrip() + "…"
+        label = f"{short_name} ({noc}){star}"
         choices.append((label, str(row.code)))
     return choices
 
@@ -400,7 +399,7 @@ def render_athlete_profile_card_html(
 def plot_age_height_distribution(
     filtered: dict[str, Any],
     mode: str = "age_box",
-    height: int = 204,
+    height: int = 180,
 ) -> go.Figure:
     """Sport-level Age (Box/Violin) or Height (Box, with reporting coverage) distributions."""
     ath = filtered["athletes"]
@@ -434,6 +433,7 @@ def plot_age_height_distribution(
                     x=vals,
                     name=_short_sport(sp),
                     orientation="h",
+                    boxpoints="outliers",
                     marker=dict(color=PARIS_PALETTE["navy"], size=3),
                     line=dict(width=1.2),
                     fillcolor="rgba(30, 41, 59, 0.22)",
@@ -451,25 +451,35 @@ def plot_age_height_distribution(
             line_color="#94A3B8",
             annotation_text=f"Med {global_med:.0f}",
             annotation_position="top",
-            annotation_font=dict(size=8.2, color="#64748B"),
+            annotation_font=dict(size=8.0, color="#64748B"),
+        )
+        fig.add_annotation(
+            text=f"{cov:.0f}% reported",
+            x=0.99,
+            y=0.02,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+            xanchor="right",
+            yanchor="bottom",
+            font=dict(size=8.0, color="#64748B"),
         )
         fig.update_layout(
-            title=_chart_title(title),
             template="plotly_white",
             xaxis=dict(
                 title="",
                 gridcolor="#EEF2F6",
                 zeroline=False,
                 ticksuffix=" cm",
-                tickfont=dict(size=8.5, color="#64748B"),
+                tickfont=dict(size=8.3, color="#64748B"),
             ),
             yaxis=dict(
                 showgrid=False,
-                tickfont=dict(size=8.5, color="#1E293B"),
+                tickfont=dict(size=8.3, color="#1E293B"),
                 automargin=True,
             ),
             height=height,
-            margin=dict(l=6, r=10, t=28, b=22),
+            margin=dict(l=6, r=10, t=14, b=20),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -531,6 +541,7 @@ def plot_age_height_distribution(
                     name=label,
                     orientation="h",
                     boxmean=False,
+                    boxpoints="outliers",
                     marker=dict(color=PARIS_PALETTE["teal"], size=3),
                     line=dict(width=1.2),
                     fillcolor="rgba(15, 92, 110, 0.22)",
@@ -549,25 +560,24 @@ def plot_age_height_distribution(
         line_color="#94A3B8",
         annotation_text=f"Med {global_med:.1f}y",
         annotation_position="top",
-        annotation_font=dict(size=8.2, color="#64748B"),
+        annotation_font=dict(size=8.0, color="#64748B"),
     )
     fig.update_layout(
-        title=_chart_title(title),
         template="plotly_white",
         xaxis=dict(
             title="",
             gridcolor="#EEF2F6",
             zeroline=False,
             ticksuffix="y",
-            tickfont=dict(size=8.5, color="#64748B"),
+            tickfont=dict(size=8.3, color="#64748B"),
         ),
         yaxis=dict(
             showgrid=False,
-            tickfont=dict(size=8.5, color="#1E293B"),
+            tickfont=dict(size=8.3, color="#1E293B"),
             automargin=True,
         ),
         height=height,
-        margin=dict(l=6, r=10, t=28, b=22),
+        margin=dict(l=6, r=10, t=14, b=20),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -578,7 +588,7 @@ def plot_age_height_distribution(
 def plot_gender_parity_audit(
     filtered: dict[str, Any],
     mode: str = "roles",
-    height: int = 198,
+    height: int = 174,
 ) -> go.Figure:
     """True Gender Parity: Athletes vs. Technical Officials vs. Coaches, or widest gaps by sport."""
     mode = "by_sport" if mode == "by_sport" else "roles"
@@ -606,15 +616,19 @@ def plot_gender_parity_audit(
             PARIS_PALETTE["teal"] if pct >= 50 else "#64748B"
             for pct in top["fem_pct"]
         ]
+        pct_vals = top["fem_pct"].round(1).tolist()
+        t_pos = ["inside" if 40.0 <= p <= 58.0 else "outside" for p in pct_vals]
+        t_colors = ["#FFFFFF" if 40.0 <= p <= 58.0 else "#1E293B" for p in pct_vals]
         fig = go.Figure(
             go.Bar(
                 y=y_labels,
-                x=top["fem_pct"].round(1),
+                x=pct_vals,
                 orientation="h",
                 marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
-                text=[f"{p:.0f}%" for p in top["fem_pct"]],
-                textposition="outside",
-                textfont=dict(size=8.5, color="#1E293B"),
+                text=[f"{p:.0f}%" for p in pct_vals],
+                textposition=t_pos,
+                insidetextanchor="end",
+                textfont=dict(size=8.3, color=t_colors),
                 customdata=list(zip(top["primary_discipline"], top["female"], top["total"])),
                 hovertemplate=(
                     "<b>%{customdata[0]}</b><br>"
@@ -623,20 +637,19 @@ def plot_gender_parity_audit(
                 ),
             )
         )
-        fig.add_vline(x=50, line_width=1.1, line_dash="dot", line_color="#B91C1C")
+        fig.add_vline(x=50, layer="below", line_width=1.1, line_dash="dot", line_color="#B91C1C")
         fig.update_layout(
-            title=_chart_title("Widest Gender Gaps (% Female)"),
             template="plotly_white",
             xaxis=dict(
-                range=[0, 108],
+                range=[0, 118],
                 ticksuffix="%",
                 gridcolor="#EEF2F6",
                 zeroline=False,
-                tickfont=dict(size=8.5, color="#64748B"),
+                tickfont=dict(size=8.3, color="#64748B"),
             ),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B"), automargin=True),
+            yaxis=dict(showgrid=False, tickfont=dict(size=8.4, color="#1E293B"), automargin=True),
             height=height,
-            margin=dict(l=6, r=14, t=28, b=24),
+            margin=dict(l=6, r=16, t=10, b=22),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -701,36 +714,36 @@ def plot_gender_parity_audit(
     )
     fig.add_vline(
         x=50,
+        layer="below",
         line_width=1.2,
         line_dash="dot",
         line_color="#B91C1C",
         annotation_text="50% Parity",
         annotation_position="top",
-        annotation_font=dict(size=8.0, color="#B91C1C"),
+        annotation_font=dict(size=7.9, color="#B91C1C"),
     )
     fig.update_layout(
         barmode="stack",
         bargap=0.32,
-        title=_chart_title("Gender Parity — Athletes vs. Staff"),
         template="plotly_white",
         xaxis=dict(
             range=[0, 100],
             ticksuffix="%",
             gridcolor="#EEF2F6",
             zeroline=False,
-            tickfont=dict(size=8.5, color="#64748B"),
+            tickfont=dict(size=8.3, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=9.2, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, tickfont=dict(size=9.0, color="#1E293B"), automargin=True),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.19,
+            y=-0.20,
             xanchor="center",
             x=0.5,
-            font=dict(size=8.5, color="#475569"),
+            font=dict(size=8.3, color="#475569"),
         ),
         height=height,
-        margin=dict(l=8, r=12, t=30, b=34),
+        margin=dict(l=8, r=12, t=16, b=34),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -741,7 +754,7 @@ def plot_gender_parity_audit(
 def plot_medallist_drivers(
     filtered: dict[str, Any],
     mode: str = "lift",
-    height: int = 198,
+    height: int = 174,
 ) -> go.Figure:
     """Medallist vs. Non-Medallist ML feature lift (%) or Medal conversion rate by Age Group."""
     ath = filtered["athletes"]
@@ -783,18 +796,17 @@ def plot_medallist_drivers(
         )
         max_r = float(grp["rate"].max()) if not grp.empty else 10.0
         fig.update_layout(
-            title=_chart_title("Medal Rate by Age Group (%)"),
             template="plotly_white",
-            xaxis=dict(showgrid=False, tickfont=dict(size=8.8, color="#1E293B")),
+            xaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B")),
             yaxis=dict(
                 range=[0, max(max_r * 1.28, 5.0)],
                 ticksuffix="%",
                 gridcolor="#EEF2F6",
                 zeroline=False,
-                tickfont=dict(size=8.5, color="#64748B"),
+                tickfont=dict(size=8.3, color="#64748B"),
             ),
             height=height,
-            margin=dict(l=32, r=10, t=28, b=26),
+            margin=dict(l=32, r=10, t=10, b=24),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -861,18 +873,17 @@ def plot_medallist_drivers(
 
     fig.add_vline(x=0, line_width=1, line_color="#94A3B8")
     fig.update_layout(
-        title=_chart_title("Medallist Lift vs. Non-Med. (%)"),
         template="plotly_white",
         xaxis=dict(
             range=[min_x - pad_l, max_x + pad_r],
             ticksuffix="%",
             gridcolor="#EEF2F6",
             zeroline=False,
-            tickfont=dict(size=8.4, color="#64748B"),
+            tickfont=dict(size=8.2, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.8, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B"), automargin=True),
         height=height,
-        margin=dict(l=6, r=12, t=28, b=24),
+        margin=dict(l=6, r=14, t=10, b=22),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),

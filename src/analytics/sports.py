@@ -45,7 +45,7 @@ def _chart_title(headline: str) -> dict[str, Any]:
 
 def _empty_figure(
     headline: str,
-    height: int = 200,
+    height: int = 180,
     message: str = "No data matches current filters",
 ) -> go.Figure:
     fig = go.Figure()
@@ -56,15 +56,14 @@ def _empty_figure(
         xref="paper",
         yref="paper",
         showarrow=False,
-        font=dict(size=11, color=PARIS_PALETTE["muted"]),
+        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
     )
     fig.update_layout(
-        title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(visible=False),
         yaxis=dict(visible=False),
         height=height,
-        margin=dict(l=12, r=12, t=28, b=12),
+        margin=dict(l=10, r=10, t=8, b=10),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -133,14 +132,14 @@ def compute_sports_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         n_sports = len(filtered["active_disciplines"])
     n_events = int(len(events))
     se_val = f"{n_sports} / {n_events:,}"
-    se_sub = f"{len(med):,} medals across {n_sports} sports"
+    se_sub = f"{len(med):,} medals · {n_events:,} events"
 
     # 2. Stage Results
     n_res = int(len(res))
     if n_res > 0:
         n_solo = int((res["participant_type"] == "Person").sum())
         n_team_res = int((res["participant_type"] == "Team").sum())
-        res_sub = f"{n_solo:,} solo · {n_team_res:,} team entries"
+        res_sub = f"{n_solo:,} solo · {n_team_res:,} team"
     else:
         res_sub = "No matching results"
 
@@ -149,7 +148,7 @@ def compute_sports_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     if n_teams > 0 and teams["num_athletes"].notna().any():
         med_roster = float(teams["num_athletes"].median())
         max_roster = float(teams["num_athletes"].max())
-        team_sub = f"Med roster {med_roster:.0f} · Max {max_roster:.0f} ath"
+        team_sub = f"Med {med_roster:.0f} · Max {max_roster:.0f} athletes"
     else:
         team_sub = "No teams in selection"
 
@@ -164,7 +163,7 @@ def compute_sports_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         open_row = pool.sort_values(["top3_share", "total_medals"], ascending=[True, False]).iloc[0]
         open_name = _short_sport(str(open_row["discipline"]), 14)
         open_share = float(open_row["top3_share"])
-        open_sub = f"Top-3 NOCs hold {open_share:.1f}% of medals"
+        open_sub = f"Top-3 NOCs hold {open_share:.1f}%"
     else:
         open_name = "—"
         open_share = 0.0
@@ -191,7 +190,7 @@ def compute_sports_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
 def plot_sport_dominance(
     filtered: dict[str, Any],
     mode: str = "open",
-    height: int = 215,
+    height: int = 192,
 ) -> go.Figure:
     """Sport dominance: Most Open, Most Concentrated (Top-3 NOC Share), or Medal Volume."""
     med = filtered["medals"]
@@ -235,20 +234,19 @@ def plot_sport_dominance(
         fig.update_layout(
             barmode="stack",
             bargap=0.26,
-            title=_chart_title(f"Top {len(pivot)} Sports by Medal Volume"),
             template="plotly_white",
-            xaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.5, color="#64748B")),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.5, color="#1E293B"), automargin=True),
+            xaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
+            yaxis=dict(showgrid=False, tickfont=dict(size=8.4, color="#1E293B"), automargin=True),
             legend=dict(
                 orientation="h",
                 yanchor="top",
-                y=-0.16,
+                y=-0.18,
                 xanchor="center",
                 x=0.5,
-                font=dict(size=8.3, color="#475569"),
+                font=dict(size=8.1, color="#475569"),
             ),
             height=height,
-            margin=dict(l=6, r=12, t=28, b=34),
+            margin=dict(l=6, r=12, t=8, b=34),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -306,18 +304,17 @@ def plot_sport_dominance(
     )
     fig.update_layout(
         bargap=0.28,
-        title=_chart_title(title),
         template="plotly_white",
         xaxis=dict(
-            range=[0, 118],
+            range=[0, 120],
             ticksuffix="%",
             gridcolor="#EEF2F6",
             zeroline=False,
-            tickfont=dict(size=8.5, color="#64748B"),
+            tickfont=dict(size=8.3, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.5, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, tickfont=dict(size=8.4, color="#1E293B"), automargin=True),
         height=height,
-        margin=dict(l=6, r=14, t=28, b=24),
+        margin=dict(l=6, r=14, t=8, b=22),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -328,7 +325,7 @@ def plot_sport_dominance(
 def plot_team_ecosystem(
     filtered: dict[str, Any],
     mode: str = "rosters",
-    height: int = 215,
+    height: int = 192,
 ) -> go.Figure:
     """Team ecosystem: Team counts & median roster sizes, or 100% format mix by sport."""
     mode = "format_mix" if mode == "format_mix" else "rosters"
@@ -375,20 +372,19 @@ def plot_team_ecosystem(
         fig.update_layout(
             barmode="stack",
             bargap=0.26,
-            title=_chart_title(f"Medal Format Mix — Top {len(pivot)} (%)"),
             template="plotly_white",
-            xaxis=dict(range=[0, 100], ticksuffix="%", gridcolor="#EEF2F6", tickfont=dict(size=8.5, color="#64748B")),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.5, color="#1E293B"), automargin=True),
+            xaxis=dict(range=[0, 100], ticksuffix="%", gridcolor="#EEF2F6", tickfont=dict(size=8.3, color="#64748B")),
+            yaxis=dict(showgrid=False, tickfont=dict(size=8.4, color="#1E293B"), automargin=True),
             legend=dict(
                 orientation="h",
                 yanchor="top",
-                y=-0.16,
+                y=-0.18,
                 xanchor="center",
                 x=0.5,
-                font=dict(size=8.3, color="#475569"),
+                font=dict(size=8.1, color="#475569"),
             ),
             height=height,
-            margin=dict(l=6, r=12, t=28, b=34),
+            margin=dict(l=6, r=12, t=8, b=34),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -446,17 +442,16 @@ def plot_team_ecosystem(
     )
     fig.update_layout(
         bargap=0.28,
-        title=_chart_title("Team Ecosystem — Teams & Med. Roster"),
         template="plotly_white",
         xaxis=dict(
-            range=[0, max_cnt * 1.32 + 1],
+            range=[0, max_cnt * 1.34 + 1],
             gridcolor="#EEF2F6",
             zeroline=False,
-            tickfont=dict(size=8.5, color="#64748B"),
+            tickfont=dict(size=8.3, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.5, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, tickfont=dict(size=8.4, color="#1E293B"), automargin=True),
         height=height,
-        margin=dict(l=6, r=14, t=28, b=24),
+        margin=dict(l=6, r=14, t=8, b=22),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -467,7 +462,7 @@ def plot_team_ecosystem(
 def plot_irm_and_outcomes(
     filtered: dict[str, Any],
     mode: str = "by_sport",
-    height: int = 198,
+    height: int = 172,
 ) -> go.Figure:
     """Disruptions & outcomes: IRM by Sport, IRM Status Codes, or Qualification Marks."""
     res = filtered["results"]
@@ -501,12 +496,11 @@ def plot_irm_and_outcomes(
         max_v = int(counts.max())
         fig.update_layout(
             bargap=0.28,
-            title=_chart_title("Qualification Marks (Top 8)"),
             template="plotly_white",
-            xaxis=dict(range=[0, max_v * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.5, color="#64748B")),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.8, color="#1E293B"), automargin=True),
+            xaxis=dict(range=[0, max_v * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
+            yaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B"), automargin=True),
             height=height,
-            margin=dict(l=8, r=14, t=28, b=24),
+            margin=dict(l=8, r=14, t=8, b=22),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -537,12 +531,11 @@ def plot_irm_and_outcomes(
         max_v = int(counts.max())
         fig.update_layout(
             bargap=0.28,
-            title=_chart_title("IRM Breakdown by Status Code"),
             template="plotly_white",
-            xaxis=dict(range=[0, max_v * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.5, color="#64748B")),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.8, color="#1E293B"), automargin=True),
+            xaxis=dict(range=[0, max_v * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
+            yaxis=dict(showgrid=False, tickfont=dict(size=8.6, color="#1E293B"), automargin=True),
             height=height,
-            margin=dict(l=8, r=14, t=28, b=24),
+            margin=dict(l=8, r=14, t=8, b=22),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -602,20 +595,19 @@ def plot_irm_and_outcomes(
     fig.update_layout(
         barmode="stack",
         bargap=0.26,
-        title=_chart_title(f"IRM Disruptions by Sport (Top {len(pivot)})"),
         template="plotly_white",
-        xaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.5, color="#64748B")),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.5, color="#1E293B"), automargin=True),
+        xaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
+        yaxis=dict(showgrid=False, tickfont=dict(size=8.4, color="#1E293B"), automargin=True),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.19,
+            y=-0.20,
             xanchor="center",
             x=0.5,
-            font=dict(size=8.2, color="#475569"),
+            font=dict(size=8.0, color="#475569"),
         ),
         height=height,
-        margin=dict(l=6, r=12, t=28, b=34),
+        margin=dict(l=6, r=12, t=8, b=34),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -635,9 +627,8 @@ def render_results_table_html(
     if res.empty:
         return (
             '<div class="results-card">'
-            '<div class="results-head"><span class="results-title">Stage Results Drill-Down</span>'
-            '<span class="results-sub">0 rows</span></div>'
-            '<div style="font-size:10.5px;color:#64748B;padding:24px 0;text-align:center;">'
+            '<div class="results-meta">0 rows</div>'
+            '<div style="font-size:10px;color:#64748B;padding:24px 0;text-align:center;">'
             "No stage results match the current filter selection."
             "</div></div>"
         )
@@ -674,9 +665,8 @@ def render_results_table_html(
     if total_matching == 0:
         return (
             '<div class="results-card">'
-            '<div class="results-head"><span class="results-title">Stage Results Drill-Down</span>'
-            '<span class="results-sub">0 matching rows</span></div>'
-            '<div style="font-size:10.5px;color:#64748B;padding:24px 0;text-align:center;">'
+            '<div class="results-meta">0 matching rows</div>'
+            '<div style="font-size:10px;color:#64748B;padding:24px 0;text-align:center;">'
             "No rows match this stage view."
             "</div></div>"
         )
@@ -684,14 +674,17 @@ def render_results_table_html(
     shown = sub.head(max_rows)
     rows_html: list[str] = []
     for r in shown.itertuples(index=False):
-        sport = html.escape(_short_sport(_clean_text(r.discipline_name), 13))
-        event = html.escape(_clean_text(r.event_name)[:18] + ("…" if len(_clean_text(r.event_name)) > 18 else ""))
-        stage = html.escape(_clean_text(r.stage)[:14] + ("…" if len(_clean_text(r.stage)) > 14 else ""))
-        part = html.escape(_clean_text(r.participant_name)[:20] + ("…" if len(_clean_text(r.participant_name)) > 20 else ""))
+        sport = html.escape(_short_sport(_clean_text(r.discipline_name), 15))
+        ev_raw = _clean_text(r.event_name)
+        event = html.escape(ev_raw[:24] + ("…" if len(ev_raw) > 24 else ""))
+        st_raw = _clean_text(r.stage)
+        stage = html.escape(st_raw[:16] + ("…" if len(st_raw) > 16 else ""))
+        p_raw = _clean_text(r.participant_name)
+        part = html.escape(p_raw[:24] + ("…" if len(p_raw) > 24 else ""))
         noc = html.escape(_clean_text(r.participant_country_code))
         rank_val = r.rank_num
         rank_txt = f"#{int(rank_val)}" if pd.notna(rank_val) else "—"
-        result_txt = html.escape(_clean_text(r.result)[:11] or "—")
+        result_txt = html.escape(_clean_text(r.result)[:14] or "—")
 
         irm = _clean_text(r.result_irm_clean)
         wlt = _clean_text(r.result_WLT)
@@ -726,10 +719,7 @@ def render_results_table_html(
 
     return (
         '<div class="results-card">'
-        '<div class="results-head">'
-        '<span class="results-title">Stage Results Drill-Down</span>'
-        f'<span class="results-sub">Showing {len(shown):,} of {total_matching:,} rows</span>'
-        "</div>"
+        f'<div class="results-meta">Showing {len(shown):,} of {total_matching:,} rows</div>'
         '<div class="results-scroll">'
         '<table class="results-table">'
         "<thead><tr>"

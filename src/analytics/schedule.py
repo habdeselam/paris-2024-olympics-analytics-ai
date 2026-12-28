@@ -49,7 +49,7 @@ def _chart_title(headline: str) -> dict[str, Any]:
 
 def _empty_figure(
     headline: str,
-    height: int = 200,
+    height: int = 180,
     message: str = "No data matches current filters",
 ) -> go.Figure:
     fig = go.Figure()
@@ -60,15 +60,14 @@ def _empty_figure(
         xref="paper",
         yref="paper",
         showarrow=False,
-        font=dict(size=11, color=PARIS_PALETTE["muted"]),
+        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
     )
     fig.update_layout(
-        title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(visible=False),
         yaxis=dict(visible=False),
         height=height,
-        margin=dict(l=12, r=12, t=28, b=12),
+        margin=dict(l=10, r=10, t=8, b=10),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -76,15 +75,17 @@ def _empty_figure(
     return fig
 
 
-def _short_venue(name: str, max_len: int = 22) -> str:
+def _short_venue(name: str, max_len: int = 18) -> str:
     s = (
         str(name)
-        .replace("Vaires-sur-Marne Nautical Stadium", "Vaires-sur-Marne Nautical")
+        .replace("Vaires-sur-Marne Nautical Stadium", "Vaires-sur-Marne")
         .replace("Champ de Mars Arena", "Champ de Mars")
-        .replace("Paris La Defense Arena", "La Defense Arena")
-        .replace("Porte de La Chapelle Arena", "La Chapelle Arena")
+        .replace("Paris La Defense Arena", "La Defense")
+        .replace("Porte de La Chapelle Arena", "La Chapelle")
         .replace("Saint-Quentin-en-Yvelines", "St-Quentin")
-        .replace("Geoffroy-Guichard Stadium", "Geoffroy-Guichard")
+        .replace("Geoffroy-Guichard Stadium", "St-Étienne")
+        .replace("Marseille Marina", "Marseille")
+        .replace("St-Quentin Velodrome", "St-Quentin")
     )
     return s if len(s) <= max_len else s[: max_len - 1].rstrip() + "…"
 
@@ -118,7 +119,7 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     if n_sess > 0:
         n_fin = int((sch["status"] == "FINISHED").sum())
         n_days = int(sch["day"].dropna().nunique())
-        sess_sub = f"{n_fin:,} finished · {n_days} competition days"
+        sess_sub = f"{n_fin:,} done · {n_days} days"
     else:
         sess_sub = "No matching sessions"
 
@@ -129,10 +130,10 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         med_pct = n_med / n_sess * 100.0
         if not med_sch.empty and med_sch["day"].notna().any():
             pk_day = med_sch["day"].value_counts().idxmax()
-            peak_str = f"Peak: {pd.Timestamp(pk_day).strftime('%b %d')}"
+            peak_str = f"Peak {pd.Timestamp(pk_day).strftime('%b %d')}"
         else:
             peak_str = "No finals"
-        med_sub = f"{med_pct:.1f}% of schedule · {peak_str}"
+        med_sub = f"{med_pct:.1f}% · {peak_str}"
     else:
         n_med = 0
         med_sub = "No matching sessions"
@@ -146,10 +147,10 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         parts = [
             f"{reg_counts[r]} {short}"
             for r, short in (
-                ("Paris", "Paris"),
+                ("Paris", "PAR"),
                 ("Île-de-France", "ÎdF"),
-                ("Other France", "France"),
-                ("French Polynesia (Tahiti)", "Tahiti"),
+                ("Other France", "FR"),
+                ("French Polynesia (Tahiti)", "TH"),
             )
             if reg_counts.get(r, 0) > 0
         ]
@@ -170,9 +171,9 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             .sort_values(["tot", "med"], ascending=[False, False])
             .iloc[0]
         )
-        busy_name = _short_venue(str(v_grp["venue_canonical"]), 15)
+        busy_name = _short_venue(str(v_grp["venue_canonical"]), 14)
         busy_tot = int(v_grp["tot"])
-        busy_sub = f"{busy_tot:,} sessions · {int(v_grp['med']):,} medal sessions"
+        busy_sub = f"{busy_tot:,} sess · {int(v_grp['med']):,} finals"
     else:
         busy_name = "—"
         busy_tot = 0
@@ -185,9 +186,9 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         canc_pct = n_canc / n_sess * 100.0
         if n_canc > 0:
             top_sp = canc["discipline"].value_counts()
-            canc_sub = f"{canc_pct:.1f}% rate · Top: {top_sp.index[0]} ({int(top_sp.iloc[0])})"
+            canc_sub = f"{canc_pct:.1f}% · {top_sp.index[0]} ({int(top_sp.iloc[0])})"
         else:
-            canc_sub = "0% rate · No cancellations"
+            canc_sub = "0% · No cancellations"
     else:
         n_canc = 0
         canc_sub = "No matching sessions"
@@ -204,7 +205,7 @@ def compute_schedule_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
 def plot_venue_map(
     filtered: dict[str, Any],
     region_view: str = "paris",
-    height: int = 218,
+    height: int = 192,
 ) -> go.Figure:
     """Interactive Scattermap of the 35 geocoded venues (Paris / All France / Tahiti)."""
     sch = filtered["schedules"]
@@ -212,8 +213,8 @@ def plot_venue_map(
     region_view = region_view if region_view in ("paris", "france", "tahiti") else "paris"
 
     presets = {
-        "paris": (dict(lat=48.862, lon=2.33), 10.2, "Venue Map — Paris & Île-de-France"),
-        "france": (dict(lat=46.6, lon=2.3), 4.4, "Venue Map — All France Footprint"),
+        "paris": (dict(lat=48.875, lon=2.30), 9.6, "Venue Map — Paris & Île-de-France"),
+        "france": (dict(lat=46.1, lon=2.2), 3.6, "Venue Map — All France Footprint"),
         "tahiti": (dict(lat=-17.847, lon=-149.267), 9.5, "Venue Map — Teahupo'o, Tahiti"),
     }
     center, zoom, title = presets[region_view]
@@ -290,7 +291,6 @@ def plot_venue_map(
         )
 
     fig.update_layout(
-        title=_chart_title(title),
         map=dict(style="carto-positron", center=center, zoom=zoom),
         legend=dict(
             orientation="h",
@@ -298,11 +298,11 @@ def plot_venue_map(
             y=0.01,
             xanchor="center",
             x=0.5,
-            bgcolor="rgba(255,255,255,0.86)",
-            font=dict(size=8.0, color="#334155"),
+            bgcolor="rgba(255,255,255,0.88)",
+            font=dict(size=7.8, color="#334155"),
         ),
         height=height,
-        margin=dict(l=4, r=4, t=28, b=4),
+        margin=dict(l=4, r=4, t=4, b=4),
         paper_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
     )
@@ -312,7 +312,7 @@ def plot_venue_map(
 def plot_schedule_gantt(
     filtered: dict[str, Any],
     mode: str = "spans",
-    height: int = 218,
+    height: int = 192,
 ) -> go.Figure:
     """Competition Schedule Gantt (sport spans + gold final diamonds) or Daily Sessions Pace."""
     sch = filtered["schedules"]
@@ -360,20 +360,19 @@ def plot_schedule_gantt(
         fig.update_layout(
             barmode="stack",
             bargap=0.2,
-            title=_chart_title("Daily Sessions — Regular vs. Medal"),
             template="plotly_white",
-            xaxis=dict(tickformat="%b %d", showgrid=False, tickfont=dict(size=8.4, color="#64748B")),
-            yaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.5, color="#64748B")),
+            xaxis=dict(tickformat="%b %d", showgrid=False, tickfont=dict(size=8.2, color="#64748B")),
+            yaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
             legend=dict(
                 orientation="h",
                 yanchor="top",
-                y=-0.19,
+                y=-0.20,
                 xanchor="center",
                 x=0.5,
-                font=dict(size=8.2, color="#475569"),
+                font=dict(size=8.0, color="#475569"),
             ),
             height=height,
-            margin=dict(l=30, r=10, t=28, b=36),
+            margin=dict(l=30, r=10, t=8, b=34),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -457,25 +456,24 @@ def plot_schedule_gantt(
 
     fig.update_layout(
         bargap=0.30,
-        title=_chart_title(f"Competition Timeline — Top {len(agg)} Sports"),
         template="plotly_white",
         xaxis=dict(
             type="date",
             tickformat="%b %d",
             gridcolor="#EEF2F6",
-            tickfont=dict(size=8.4, color="#64748B"),
+            tickfont=dict(size=8.2, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.2, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, tickfont=dict(size=8.1, color="#1E293B"), automargin=True),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.16,
+            y=-0.18,
             xanchor="center",
             x=0.5,
-            font=dict(size=8.2, color="#475569"),
+            font=dict(size=8.0, color="#475569"),
         ),
         height=height,
-        margin=dict(l=6, r=10, t=28, b=34),
+        margin=dict(l=6, r=10, t=8, b=34),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -486,7 +484,7 @@ def plot_schedule_gantt(
 def plot_schedule_load_heatmap(
     filtered: dict[str, Any],
     mode: str = "all",
-    height: int = 196,
+    height: int = 172,
 ) -> go.Figure:
     """Day × Paris local-hour heatmap of scheduled sessions (All vs. Medal Sessions)."""
     sch = filtered["schedules"]
@@ -541,12 +539,11 @@ def plot_schedule_load_heatmap(
         ]
     )
     fig.update_layout(
-        title=_chart_title(title),
         template="plotly_white",
-        xaxis=dict(showgrid=False, tickangle=-35, tickfont=dict(size=7.8, color="#64748B")),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.0, color="#1E293B"), autorange="reversed", automargin=True),
+        xaxis=dict(showgrid=False, tickangle=-35, tickfont=dict(size=7.6, color="#64748B")),
+        yaxis=dict(showgrid=False, tickfont=dict(size=7.8, color="#1E293B"), autorange="reversed", automargin=True),
         height=height,
-        margin=dict(l=6, r=28, t=28, b=36),
+        margin=dict(l=6, r=28, t=8, b=34),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),
@@ -557,7 +554,7 @@ def plot_schedule_load_heatmap(
 def plot_venue_load_or_cancellations(
     filtered: dict[str, Any],
     mode: str = "venues",
-    height: int = 196,
+    height: int = 172,
 ) -> go.Figure:
     """Top 10 Venues by Session Load OR Cancelled Sessions audit by Sport & Venue."""
     sch = filtered["schedules"]
@@ -585,7 +582,10 @@ def plot_venue_load_or_cancellations(
             .head(8)
             .iloc[::-1]
         )
-        y_labels = [f"{r.discipline} · {_short_venue(r.venue_name, 14)}" for r in grp.itertuples(index=False)]
+        y_labels = [
+            f"{str(r.discipline).replace('Cycling Track', 'Cyc. Track')} · {_short_venue(r.venue_name, 14)}"
+            for r in grp.itertuples(index=False)
+        ]
         rates = [
             round(int(r.cancelled) / max(int(sp_tot.get(r.discipline, 1)), 1) * 100.0, 1)
             for r in grp.itertuples(index=False)
@@ -612,12 +612,11 @@ def plot_venue_load_or_cancellations(
         )
         fig.update_layout(
             bargap=0.28,
-            title=_chart_title("Cancelled Sessions — Sport & Venue"),
             template="plotly_white",
-            xaxis=dict(range=[0, max_c * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.5, color="#64748B")),
-            yaxis=dict(showgrid=False, tickfont=dict(size=8.3, color="#1E293B"), automargin=True),
+            xaxis=dict(range=[0, max_c * 1.2 + 1], gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
+            yaxis=dict(showgrid=False, tickfont=dict(size=8.2, color="#1E293B"), automargin=True),
             height=height,
-            margin=dict(l=6, r=14, t=28, b=24),
+            margin=dict(l=6, r=14, t=8, b=22),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family=_FONT_FAMILY),
@@ -642,7 +641,7 @@ def plot_venue_load_or_cancellations(
         return _empty_figure("Top 10 Venues by Session Load", height=height)
 
     agg["regular"] = (agg["total"] - agg["medal"] - agg["cancelled"]).clip(lower=0)
-    y_labels = [_short_venue(v, 22) for v in agg["venue_canonical"]]
+    y_labels = [_short_venue(v, 18) for v in agg["venue_canonical"]]
     cities = [city_map.get(v, "—") for v in agg["venue_canonical"]]
 
     fig = go.Figure()
@@ -668,20 +667,19 @@ def plot_venue_load_or_cancellations(
     fig.update_layout(
         barmode="stack",
         bargap=0.26,
-        title=_chart_title(f"Top {len(agg)} Venues by Session Load"),
         template="plotly_white",
-        xaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.5, color="#64748B")),
-        yaxis=dict(showgrid=False, tickfont=dict(size=8.2, color="#1E293B"), automargin=True),
+        xaxis=dict(gridcolor="#EEF2F6", zeroline=False, tickfont=dict(size=8.3, color="#64748B")),
+        yaxis=dict(showgrid=False, tickfont=dict(size=8.1, color="#1E293B"), automargin=True),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.19,
+            y=-0.20,
             xanchor="center",
             x=0.5,
-            font=dict(size=8.2, color="#475569"),
+            font=dict(size=8.0, color="#475569"),
         ),
         height=height,
-        margin=dict(l=6, r=10, t=28, b=34),
+        margin=dict(l=6, r=10, t=8, b=34),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family=_FONT_FAMILY),

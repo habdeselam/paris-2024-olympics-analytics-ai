@@ -38,7 +38,7 @@ def _chart_title(headline: str) -> dict[str, Any]:
     )
 
 
-def _empty_figure(headline: str, height: int = 198, message: str = "No data matches current filters") -> go.Figure:
+def _empty_figure(headline: str, height: int = 174, message: str = "No data matches current filters") -> go.Figure:
     fig = go.Figure()
     fig.add_annotation(
         text=message,
@@ -47,15 +47,14 @@ def _empty_figure(headline: str, height: int = 198, message: str = "No data matc
         xref="paper",
         yref="paper",
         showarrow=False,
-        font=dict(size=11, color=PARIS_PALETTE["muted"]),
+        font=dict(size=10.5, color=PARIS_PALETTE["muted"]),
     )
     fig.update_layout(
-        title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(visible=False),
         yaxis=dict(visible=False),
         height=height,
-        margin=dict(l=12, r=12, t=28, b=12),
+        margin=dict(l=10, r=10, t=8, b=10),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
@@ -163,11 +162,14 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
                     margin-bottom: 1px;
                 ">{html.escape(str(kpi['title']))}</div>
                 <div style="
-                    font-size: 19px;
+                    font-size: 16.5px;
                     font-weight: 700;
-                    line-height: 1.08;
+                    line-height: 1.15;
                     color: #0F172A;
                     font-variant-numeric: tabular-nums;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
                     margin-bottom: 2px;
                 ">{html.escape(str(kpi['value_fmt']))}</div>
                 <div style="
@@ -189,7 +191,7 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
 
 
 def plot_top_countries_medals(
-    filtered: dict[str, Any], top_n: int = 10, sort_by: str = "olympic", height: int = 414
+    filtered: dict[str, Any], top_n: int = 10, sort_by: str = "olympic", height: int = 388
 ) -> go.Figure:
     """Layout A Left Hero: Spacious Top 10 Medal Standings with full country names."""
     cty = filtered["countries_summary"]
@@ -272,11 +274,10 @@ def plot_top_countries_medals(
     fig.update_layout(
         barmode="stack",
         bargap=0.28,
-        title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(
             title="",
-            range=[0, max_total * 1.15 + 0.6],
+            range=[0, max_total * 1.16 + 0.6],
             gridcolor="#EEF2F6",
             zeroline=False,
             tickfont=dict(size=9.5, color="#64748B"),
@@ -289,14 +290,14 @@ def plot_top_countries_medals(
         ),
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=-0.09,
+            yanchor="top",
+            y=-0.10,
             xanchor="center",
             x=0.5,
-            font=dict(size=9.5, color="#475569"),
+            font=dict(size=9.2, color="#475569"),
         ),
         height=height,
-        margin=dict(l=8, r=20, t=34, b=36),
+        margin=dict(l=8, r=24, t=8, b=42),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
@@ -305,7 +306,7 @@ def plot_top_countries_medals(
 
 
 def plot_daily_medals_or_format(
-    filtered: dict[str, Any], mode: str = "daily", height: int = 198
+    filtered: dict[str, Any], mode: str = "daily", height: int = 174
 ) -> go.Figure:
     """Layout A Top-Right: Daily Medals Awarded (#5) OR Solo vs. Team Format Mix (#8)."""
     med = filtered["medals"]
@@ -358,25 +359,24 @@ def plot_daily_medals_or_format(
         fig.update_layout(
             barmode="stack",
             bargap=0.26,
-            title=_chart_title(f"Solo vs. Team Share — Top {len(y_labels)} Nations (%)"),
             template="plotly_white",
             xaxis=dict(
                 range=[0, 100],
                 ticksuffix="%",
                 gridcolor="#EEF2F6",
-                tickfont=dict(size=8.8, color="#64748B"),
+                tickfont=dict(size=8.6, color="#64748B"),
             ),
-            yaxis=dict(showgrid=False, tickfont=dict(size=9, color="#1E293B")),
+            yaxis=dict(showgrid=False, tickfont=dict(size=8.8, color="#1E293B"), automargin=True),
             legend=dict(
                 orientation="h",
                 yanchor="top",
-                y=-0.16,
+                y=-0.18,
                 xanchor="center",
                 x=0.5,
-                font=dict(size=8.6, color="#475569"),
+                font=dict(size=8.4, color="#475569"),
             ),
             height=height,
-            margin=dict(l=38, r=14, t=30, b=36),
+            margin=dict(l=36, r=12, t=8, b=36),
             paper_bgcolor="#FFFFFF",
             plot_bgcolor="#FFFFFF",
             font=dict(family="Segoe UI, Inter, sans-serif"),
@@ -432,32 +432,31 @@ def plot_daily_medals_or_format(
     fig.update_layout(
         barmode="stack",
         bargap=0.2,
-        title=_chart_title(headline),
         template="plotly_white",
         xaxis=dict(
             title="",
             tickformat="%b %d",
             showgrid=False,
             linecolor="#CBD5E1",
-            tickfont=dict(size=8.5, color="#64748B"),
+            tickfont=dict(size=8.4, color="#64748B"),
         ),
         yaxis=dict(
             title="",
             range=[0, peak_val * 1.24 + 1],
             gridcolor="#EEF2F6",
             zeroline=False,
-            tickfont=dict(size=8.8, color="#64748B"),
+            tickfont=dict(size=8.6, color="#64748B"),
         ),
         legend=dict(
             orientation="h",
             yanchor="top",
-            y=-0.19,
+            y=-0.20,
             xanchor="center",
             x=0.5,
-            font=dict(size=8.6, color="#475569"),
+            font=dict(size=8.4, color="#475569"),
         ),
         height=height,
-        margin=dict(l=30, r=12, t=30, b=36),
+        margin=dict(l=28, r=10, t=12, b=34),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
@@ -466,7 +465,7 @@ def plot_daily_medals_or_format(
 
 
 def plot_medal_distribution_donut(
-    filtered: dict[str, Any], mode: str = "tier", height: int = 198
+    filtered: dict[str, Any], mode: str = "tier", height: int = 174
 ) -> go.Figure:
     """Layout A Bottom-Right-Left [Rubric]: Donut switchable across Tier / Continent / Format."""
     med = filtered["medals"]
@@ -523,7 +522,6 @@ def plot_medal_distribution_donut(
         font=dict(size=15, color="#0F172A"),
     )
     fig.update_layout(
-        title=_chart_title(headline),
         template="plotly_white",
         showlegend=True,
         legend=dict(
@@ -535,7 +533,7 @@ def plot_medal_distribution_donut(
             font=dict(size=8.0, color="#475569"),
         ),
         height=height,
-        margin=dict(l=4, r=4, t=28, b=26),
+        margin=dict(l=4, r=4, t=6, b=24),
         paper_bgcolor="#FFFFFF",
         font=dict(family="Segoe UI, Inter, sans-serif"),
     )
@@ -548,8 +546,7 @@ def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 6) -> str
     if am.empty:
         return (
             '<div class="stars-card">'
-            '<div class="stars-title">Top Multi-Medal Stars</div>'
-            '<div style="font-size:10.5px;color:#64748B;padding:20px 0;text-align:center;">'
+            '<div style="font-size:10px;color:#64748B;padding:24px 0;text-align:center;">'
             "No medallists match the current slicer selection."
             "</div></div>"
         )
@@ -577,8 +574,8 @@ def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 6) -> str
     rows_html = []
     for rank, r in enumerate(agg.itertuples(index=False), start=1):
         name = html.escape(str(r.name))
-        if len(name) > 19:
-            name = name[:18].rstrip() + "…"
+        if len(name) > 22:
+            name = name[:21].rstrip() + "…"
         sport = (
             str(r.primary_discipline)
             .replace("Artistic Gymnastics", "Art. Gymn.")
@@ -605,10 +602,6 @@ def render_top_stars_table_html(filtered: dict[str, Any], top_n: int = 6) -> str
 
     return f"""
     <div class="stars-card">
-        <div class="stars-head">
-            <span class="stars-title">Top Multi-Medal Stars</span>
-            <span class="stars-sub">Athlete-level medals</span>
-        </div>
         <table class="stars-table">
             <thead>
                 <tr>

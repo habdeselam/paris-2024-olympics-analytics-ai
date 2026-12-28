@@ -1,5 +1,6 @@
-"""Modular Power BI–style left rail, full-width slicers, and all 5 live Analytics pages."""
+"""Modular Power BI–style shell, flex card headers, lazy tabs, and 1-plot cached callbacks."""
 
+import html
 from typing import Any, Callable
 
 import gradio as gr
@@ -14,9 +15,9 @@ from src.analytics.athletes import (
     render_athlete_profile_card_html,
 )
 from src.analytics.filters import (
-    apply_global_filters,
     format_filter_badge,
-    load_datasets,
+    get_filtered_datasets,
+    make_filter_key,
 )
 from src.analytics.geography import (
     compute_geography_kpis,
@@ -129,7 +130,32 @@ NAV_PAGES: list[dict[str, Any]] = [
 ]
 
 NAV_PAGES_BY_ID: dict[str, dict[str, Any]] = {p["id"]: p for p in NAV_PAGES}
+LIVE_ANALYTICS_IDS: set[str] = {
+    p["id"] for p in NAV_PAGES if p["section"] == "Analytics"
+}
 DEFAULT_PAGE_ID = "analytics_overview"
+
+
+def _card_header(
+    title: str,
+    choices: list[tuple[str, str]] | None = None,
+    value: str | None = None,
+) -> gr.Radio | None:
+    """Dedicated flex header bar with title on left and optional toggle pills on right."""
+    with gr.Row(elem_classes=["card-header"]):
+        gr.HTML(
+            value=f'<div class="card-title" title="{html.escape(title)}">{html.escape(title)}</div>',
+            elem_classes=["card-title-wrap"],
+        )
+        if choices is not None:
+            return gr.Radio(
+                choices=choices,
+                value=value,
+                show_label=False,
+                container=False,
+                elem_classes=["card-toggle"],
+            )
+    return None
 
 
 def build_vertical_navbar() -> dict[str, gr.Button]:
@@ -164,7 +190,7 @@ def build_vertical_navbar() -> dict[str, gr.Button]:
     return buttons
 
 
-def _apply_filters_from_inputs(
+def _get_cached_filtered(
     countries: list[str] | None,
     sports: list[str] | None,
     event_formats: list[str] | None,
@@ -172,16 +198,15 @@ def _apply_filters_from_inputs(
     genders: list[str] | None,
     medal_types: list[str] | None,
 ) -> dict[str, Any]:
-    datasets = load_datasets()
-    return apply_global_filters(
-        datasets,
-        countries=countries or [],
-        sports=sports or [],
-        event_formats=event_formats or [],
-        age_groups=age_groups or [],
-        genders=genders or [],
-        medal_types=[] if medal_types is None else medal_types,
+    key = make_filter_key(
+        countries,
+        sports,
+        event_formats,
+        age_groups,
+        genders,
+        [] if medal_types is None else medal_types,
     )
+    return get_filtered_datasets(*key)
 
 
 def render_overview_outputs(
@@ -190,16 +215,15 @@ def render_overview_outputs(
     top_right_mode: str = "daily",
     donut_mode: str = "tier",
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
-    """Render the 5 reactive outputs for Tab 1 Executive Overview."""
     kpi_html = render_kpi_cards_html(compute_overview_kpis(filtered))
     top_bar_fig = plot_top_countries_medals(
-        filtered, top_n=10, sort_by=sort_by or "olympic", height=414
+        filtered, top_n=10, sort_by=sort_by or "olympic", height=388
     )
     top_right_fig = plot_daily_medals_or_format(
-        filtered, mode=top_right_mode or "daily", height=198
+        filtered, mode=top_right_mode or "daily", height=174
     )
     donut_fig = plot_medal_distribution_donut(
-        filtered, mode=donut_mode or "tier", height=198
+        filtered, mode=donut_mode or "tier", height=174
     )
     stars_html = render_top_stars_table_html(filtered, top_n=6)
     return kpi_html, top_bar_fig, top_right_fig, donut_fig, stars_html
@@ -212,19 +236,18 @@ def render_geography_outputs(
     hier_mode: str = "treemap",
     compare_mode: str = "continents",
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
-    """Render the 5 reactive outputs for Tab 2 Global & Delegation ROI."""
     kpi_html = render_kpi_cards_html(compute_geography_kpis(filtered))
     map_fig = plot_world_choropleth(
-        filtered, metric=map_metric or "medals", height=218
+        filtered, metric=map_metric or "medals", height=192
     )
     roi_fig = plot_delegation_roi_scatter(
-        filtered, scale=roi_scale or "log", height=218
+        filtered, scale=roi_scale or "log", height=192
     )
     hier_fig = plot_medal_hierarchy(
-        filtered, mode=hier_mode or "treemap", height=196
+        filtered, mode=hier_mode or "treemap", height=172
     )
     compare_fig = plot_continental_or_compare_or_migration(
-        filtered, mode=compare_mode or "continents", height=196
+        filtered, mode=compare_mode or "continents", height=172
     )
     return kpi_html, map_fig, roi_fig, hier_fig, compare_fig
 
@@ -252,19 +275,18 @@ def render_athletes_outputs(
     parity_mode: str = "roles",
     driver_mode: str = "lift",
 ) -> tuple[str, Any, str, go.Figure, go.Figure, go.Figure]:
-    """Render the 6 reactive outputs for Tab 3 Athletes, Parity & Profiles."""
     kpi_html = render_kpi_cards_html(compute_athletes_kpis(filtered))
     picker_update, profile_html = _resolve_picker_and_profile(
         filtered, search_query=search_query, selected_code=selected_code
     )
     dist_fig = plot_age_height_distribution(
-        filtered, mode=dist_mode or "age_box", height=204
+        filtered, mode=dist_mode or "age_box", height=180
     )
     parity_fig = plot_gender_parity_audit(
-        filtered, mode=parity_mode or "roles", height=198
+        filtered, mode=parity_mode or "roles", height=174
     )
     driver_fig = plot_medallist_drivers(
-        filtered, mode=driver_mode or "lift", height=198
+        filtered, mode=driver_mode or "lift", height=174
     )
     return kpi_html, picker_update, profile_html, dist_fig, parity_fig, driver_fig
 
@@ -276,16 +298,15 @@ def render_sports_outputs(
     irm_mode: str = "by_sport",
     stage_filter: str = "finals",
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
-    """Render the 5 reactive outputs for Tab 4 Sports, Teams & Results."""
     kpi_html = render_kpi_cards_html(compute_sports_kpis(filtered))
     dom_fig = plot_sport_dominance(
-        filtered, mode=dom_mode or "open", height=215
+        filtered, mode=dom_mode or "open", height=192
     )
     team_fig = plot_team_ecosystem(
-        filtered, mode=team_mode or "rosters", height=215
+        filtered, mode=team_mode or "rosters", height=192
     )
     irm_fig = plot_irm_and_outcomes(
-        filtered, mode=irm_mode or "by_sport", height=198
+        filtered, mode=irm_mode or "by_sport", height=172
     )
     results_html = render_results_table_html(
         filtered, stage_filter=stage_filter or "finals", max_rows=25
@@ -300,19 +321,18 @@ def render_schedule_outputs(
     heat_mode: str = "all",
     ops_mode: str = "venues",
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
-    """Render the 5 reactive outputs for Tab 5 Venues & Schedule Ops."""
     kpi_html = render_kpi_cards_html(compute_schedule_kpis(filtered))
     map_fig = plot_venue_map(
-        filtered, region_view=venue_region or "paris", height=218
+        filtered, region_view=venue_region or "paris", height=192
     )
     gantt_fig = plot_schedule_gantt(
-        filtered, mode=gantt_mode or "spans", height=218
+        filtered, mode=gantt_mode or "spans", height=192
     )
     heat_fig = plot_schedule_load_heatmap(
-        filtered, mode=heat_mode or "all", height=196
+        filtered, mode=heat_mode or "all", height=172
     )
     ops_fig = plot_venue_load_or_cancellations(
-        filtered, mode=ops_mode or "venues", height=196
+        filtered, mode=ops_mode or "venues", height=172
     )
     return kpi_html, map_fig, gantt_fig, heat_fig, ops_fig
 
@@ -370,12 +390,13 @@ def render_active_tab_tuple(
 
 
 def make_page_switch_fn(target_page_id: str) -> Callable[..., tuple[Any, ...]]:
-    """Create callback switching active page, header scope pill, slicers, nav state, and active tab charts."""
+    """Switch active page instantaneously when already synced to current filter key."""
     if target_page_id not in NAV_PAGES_BY_ID:
         raise KeyError(f"Unknown navigation page id: {target_page_id}")
     target = NAV_PAGES_BY_ID[target_page_id]
 
     def _switch(
+        synced_tabs: dict[str, Any] | None,
         countries: list[str] | None,
         sports: list[str] | None,
         event_formats: list[str] | None,
@@ -403,10 +424,18 @@ def make_page_switch_fn(target_page_id: str) -> Callable[..., tuple[Any, ...]]:
         heat_mode: str,
         ops_mode: str,
     ) -> tuple[Any, ...]:
+        synced = dict(synced_tabs or {})
+        current_key = make_filter_key(
+            countries,
+            sports,
+            event_formats,
+            age_groups,
+            genders,
+            [] if medal_types is None else medal_types,
+        )
+
         if target["show_filters"]:
-            filtered = _apply_filters_from_inputs(
-                countries, sports, event_formats, age_groups, genders, medal_types
-            )
+            filtered = get_filtered_datasets(*current_key)
             scope = format_filter_badge(filtered["active_filters"])
         else:
             filtered = None
@@ -422,32 +451,41 @@ def make_page_switch_fn(target_page_id: str) -> Callable[..., tuple[Any, ...]]:
             gr.update(variant=("primary" if p["id"] == target_page_id else "secondary"))
             for p in NAV_PAGES
         ]
-        tab_updates = render_active_tab_tuple(
-            target_page_id,
-            filtered,
-            sort_by,
-            top_right_mode,
-            donut_mode,
-            map_metric,
-            roi_scale,
-            hier_mode,
-            compare_mode,
-            search_query,
-            athlete_code,
-            dist_mode,
-            parity_mode,
-            driver_mode,
-            dom_mode,
-            team_mode,
-            irm_mode,
-            stage_filter,
-            venue_region,
-            gantt_mode,
-            heat_mode,
-            ops_mode,
-        )
+
+        # Skip ALL 26 tab outputs when target tab is already synced to current_key!
+        if (target_page_id not in LIVE_ANALYTICS_IDS) or (synced.get(target_page_id) == current_key):
+            tab_updates = _skip_tuple(26)
+            new_synced = synced
+        else:
+            tab_updates = render_active_tab_tuple(
+                target_page_id,
+                filtered,
+                sort_by,
+                top_right_mode,
+                donut_mode,
+                map_metric,
+                roi_scale,
+                hier_mode,
+                compare_mode,
+                search_query,
+                athlete_code,
+                dist_mode,
+                parity_mode,
+                driver_mode,
+                dom_mode,
+                team_mode,
+                irm_mode,
+                stage_filter,
+                venue_region,
+                gantt_mode,
+                heat_mode,
+                ops_mode,
+            )
+            new_synced = {**synced, target_page_id: current_key}
+
         return (
             target_page_id,
+            new_synced,
             header_html,
             filter_vis,
             reset_vis,
@@ -457,167 +495,6 @@ def make_page_switch_fn(target_page_id: str) -> Callable[..., tuple[Any, ...]]:
         )
 
     return _switch
-
-
-def build_overview_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    sort_by: str,
-    top_right_mode: str,
-    donut_mode: str,
-) -> tuple[str, str, go.Figure, go.Figure, go.Figure, str]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    scope_label = format_filter_badge(filtered["active_filters"])
-    header_html = build_page_header_html("Executive Overview", scope_label)
-    return (header_html, *render_overview_outputs(filtered, sort_by, top_right_mode, donut_mode))
-
-
-def build_overview_local_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    sort_by: str,
-    top_right_mode: str,
-    donut_mode: str,
-) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    return render_overview_outputs(filtered, sort_by, top_right_mode, donut_mode)
-
-
-def build_geography_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    map_metric: str,
-    roi_scale: str,
-    hier_mode: str,
-    compare_mode: str,
-) -> tuple[str, str, go.Figure, go.Figure, go.Figure, go.Figure]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    scope_label = format_filter_badge(filtered["active_filters"])
-    header_html = build_page_header_html("Global & Delegation ROI", scope_label)
-    return (header_html, *render_geography_outputs(filtered, map_metric, roi_scale, hier_mode, compare_mode))
-
-
-def build_geography_local_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    map_metric: str,
-    roi_scale: str,
-    hier_mode: str,
-    compare_mode: str,
-) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    return render_geography_outputs(filtered, map_metric, roi_scale, hier_mode, compare_mode)
-
-
-def build_athletes_search_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    search_query: str,
-    current_code: str | None,
-) -> tuple[Any, str]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    return _resolve_picker_and_profile(filtered, search_query=search_query, selected_code=current_code)
-
-
-def build_athletes_profile_only_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    selected_code: str | None,
-) -> str:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    return render_athlete_profile_card_html(filtered, selected_code)
-
-
-def build_athletes_charts_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    dist_mode: str,
-    parity_mode: str,
-    driver_mode: str,
-) -> tuple[go.Figure, go.Figure, go.Figure]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    dist_fig = plot_age_height_distribution(filtered, mode=dist_mode or "age_box", height=204)
-    parity_fig = plot_gender_parity_audit(filtered, mode=parity_mode or "roles", height=198)
-    driver_fig = plot_medallist_drivers(filtered, mode=driver_mode or "lift", height=198)
-    return dist_fig, parity_fig, driver_fig
-
-
-def build_sports_local_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    dom_mode: str,
-    team_mode: str,
-    irm_mode: str,
-    stage_filter: str,
-) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    return render_sports_outputs(filtered, dom_mode, team_mode, irm_mode, stage_filter)
-
-
-def build_schedule_local_update(
-    countries: list[str] | None,
-    sports: list[str] | None,
-    event_formats: list[str] | None,
-    age_groups: list[str] | None,
-    genders: list[str] | None,
-    medal_types: list[str] | None,
-    venue_region: str,
-    gantt_mode: str,
-    heat_mode: str,
-    ops_mode: str,
-) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
-    )
-    return render_schedule_outputs(filtered, venue_region, gantt_mode, heat_mode, ops_mode)
 
 
 def build_global_slicer_update(
@@ -649,15 +526,22 @@ def build_global_slicer_update(
     heat_mode: str,
     ops_mode: str,
 ) -> tuple[Any, ...]:
-    """Update header scope pill and recompute only the currently visible live tab."""
+    """Refresh only the active live tab and mark the other 4 tabs stale."""
     page = NAV_PAGES_BY_ID.get(active_page_id, NAV_PAGES_BY_ID[DEFAULT_PAGE_ID])
-    filtered = _apply_filters_from_inputs(
-        countries, sports, event_formats, age_groups, genders, medal_types
+    current_key = make_filter_key(
+        countries,
+        sports,
+        event_formats,
+        age_groups,
+        genders,
+        [] if medal_types is None else medal_types,
     )
+    filtered = get_filtered_datasets(*current_key)
     scope_label = (
         format_filter_badge(filtered["active_filters"]) if page["show_filters"] else ""
     )
     header_html = build_page_header_html(page["title"], scope_label)
+    new_synced = {active_page_id: current_key} if active_page_id in LIVE_ANALYTICS_IDS else {}
     tab_updates = render_active_tab_tuple(
         active_page_id,
         filtered,
@@ -682,7 +566,89 @@ def build_global_slicer_update(
         heat_mode,
         ops_mode,
     )
-    return (header_html, *tab_updates)
+    return (new_synced, header_html, *tab_updates)
+
+
+# ---------- Surgical 1-Plot Local Toggle Callbacks (0.0 ms cache hit) ----------
+
+def update_ov_top_bar(c, s, ef, ag, g, m, sort_by: str) -> go.Figure:
+    return plot_top_countries_medals(_get_cached_filtered(c, s, ef, ag, g, m), top_n=10, sort_by=sort_by or "olympic", height=388)
+
+
+def update_ov_top_right(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_daily_medals_or_format(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "daily", height=174)
+
+
+def update_ov_donut(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_medal_distribution_donut(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "tier", height=174)
+
+
+def update_geo_map(c, s, ef, ag, g, m, metric: str) -> go.Figure:
+    return plot_world_choropleth(_get_cached_filtered(c, s, ef, ag, g, m), metric=metric or "medals", height=192)
+
+
+def update_geo_roi(c, s, ef, ag, g, m, scale: str) -> go.Figure:
+    return plot_delegation_roi_scatter(_get_cached_filtered(c, s, ef, ag, g, m), scale=scale or "log", height=192)
+
+
+def update_geo_hier(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_medal_hierarchy(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "treemap", height=172)
+
+
+def update_geo_compare(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_continental_or_compare_or_migration(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "continents", height=172)
+
+
+def build_athletes_search_update(c, s, ef, ag, g, m, search_query: str, current_code: str | None) -> tuple[Any, str]:
+    return _resolve_picker_and_profile(_get_cached_filtered(c, s, ef, ag, g, m), search_query=search_query, selected_code=current_code)
+
+
+def build_athletes_profile_only_update(c, s, ef, ag, g, m, selected_code: str | None) -> str:
+    return render_athlete_profile_card_html(_get_cached_filtered(c, s, ef, ag, g, m), selected_code)
+
+
+def update_ath_dist(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_age_height_distribution(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "age_box", height=180)
+
+
+def update_ath_parity(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_gender_parity_audit(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "roles", height=174)
+
+
+def update_ath_driver(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_medallist_drivers(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "lift", height=174)
+
+
+def update_sp_dom(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_sport_dominance(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "open", height=192)
+
+
+def update_sp_team(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_team_ecosystem(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "rosters", height=192)
+
+
+def update_sp_irm(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_irm_and_outcomes(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "by_sport", height=172)
+
+
+def update_sp_results(c, s, ef, ag, g, m, stage_filter: str) -> str:
+    return render_results_table_html(_get_cached_filtered(c, s, ef, ag, g, m), stage_filter=stage_filter or "finals", max_rows=25)
+
+
+def update_sch_map(c, s, ef, ag, g, m, region: str) -> go.Figure:
+    return plot_venue_map(_get_cached_filtered(c, s, ef, ag, g, m), region_view=region or "paris", height=192)
+
+
+def update_sch_gantt(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_schedule_gantt(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "spans", height=192)
+
+
+def update_sch_heat(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_schedule_load_heatmap(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "all", height=172)
+
+
+def update_sch_ops(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_venue_load_or_cancellations(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "venues", height=172)
 
 
 def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
@@ -701,7 +667,7 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             container=True,
             elem_classes=["slicer-dd"],
             scale=2,
-            min_width=130,
+            min_width=115,
         )
         sports = gr.Dropdown(
             choices=filter_options["sports"],
@@ -711,7 +677,7 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             container=True,
             elem_classes=["slicer-dd"],
             scale=2,
-            min_width=120,
+            min_width=105,
         )
         event_formats = gr.Dropdown(
             choices=filter_options["event_formats"],
@@ -721,7 +687,7 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             container=True,
             elem_classes=["slicer-dd"],
             scale=2,
-            min_width=120,
+            min_width=105,
         )
         age_groups = gr.Dropdown(
             choices=filter_options["age_groups"],
@@ -731,7 +697,7 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             container=True,
             elem_classes=["slicer-dd"],
             scale=1,
-            min_width=105,
+            min_width=90,
         )
         genders = gr.Dropdown(
             choices=filter_options["genders"],
@@ -741,7 +707,7 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             container=True,
             elem_classes=["slicer-dd"],
             scale=1,
-            min_width=105,
+            min_width=90,
         )
         medal_types = gr.CheckboxGroup(
             choices=medal_choices,
@@ -750,7 +716,7 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
             container=True,
             elem_classes=["medal-slicer"],
             scale=0,
-            min_width=140,
+            min_width=130,
         )
     return {
         "countries": countries,
@@ -763,7 +729,7 @@ def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    """Tab 1 Executive Overview — Layout A (3-Panel Hero)."""
+    """Tab 1 Executive Overview — eager render on boot for instant first paint."""
     kpi_html = gr.HTML(
         value=render_kpi_cards_html(compute_overview_kpis(initial_filtered)),
         elem_classes=["kpi-row-wrap"],
@@ -771,16 +737,14 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
 
     with gr.Row(elem_classes=["hero-layout-row"]):
         with gr.Column(scale=5, elem_classes=["hero-left-col", "viz-card"]):
-            sort_by = gr.Radio(
-                choices=[("Gold-First", "olympic"), ("Total", "total")],
-                value="olympic",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            sort_by = _card_header(
+                "Top 10 Medal Standings",
+                [("Gold-First", "olympic"), ("Total", "total")],
+                "olympic",
             )
             top_bar_plot = gr.Plot(
                 value=plot_top_countries_medals(
-                    initial_filtered, top_n=10, sort_by="olympic", height=414
+                    initial_filtered, top_n=10, sort_by="olympic", height=388
                 ),
                 show_label=False,
                 container=False,
@@ -788,16 +752,14 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
 
         with gr.Column(scale=7, elem_classes=["hero-right-col"]):
             with gr.Column(elem_classes=["hero-right-top", "viz-card"]):
-                top_right_mode = gr.Radio(
-                    choices=[("Daily Pace", "daily"), ("Solo vs. Team", "format")],
-                    value="daily",
-                    show_label=False,
-                    container=False,
-                    elem_classes=["inline-sort-toggle"],
+                top_right_mode = _card_header(
+                    "Daily Medals & Format Mix",
+                    [("Daily Pace", "daily"), ("Solo vs. Team", "format")],
+                    "daily",
                 )
                 top_right_plot = gr.Plot(
                     value=plot_daily_medals_or_format(
-                        initial_filtered, mode="daily", height=198
+                        initial_filtered, mode="daily", height=174
                     ),
                     show_label=False,
                     container=False,
@@ -805,25 +767,20 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
 
             with gr.Row(elem_classes=["hero-right-bottom"]):
                 with gr.Column(scale=4, elem_classes=["viz-card"]):
-                    donut_mode = gr.Radio(
-                        choices=[
-                            ("Tier", "tier"),
-                            ("Continent", "continent"),
-                            ("Format", "format"),
-                        ],
-                        value="tier",
-                        show_label=False,
-                        container=False,
-                        elem_classes=["inline-sort-toggle"],
+                    donut_mode = _card_header(
+                        "Medal Share",
+                        [("Tier", "tier"), ("Cont.", "continent"), ("Fmt", "format")],
+                        "tier",
                     )
                     donut_plot = gr.Plot(
                         value=plot_medal_distribution_donut(
-                            initial_filtered, mode="tier", height=198
+                            initial_filtered, mode="tier", height=174
                         ),
                         show_label=False,
                         container=False,
                     )
                 with gr.Column(scale=6, elem_classes=["viz-card"]):
+                    _card_header("Top Multi-Medal Stars")
                     stars_html = gr.HTML(
                         value=render_top_stars_table_html(initial_filtered, top_n=6)
                     )
@@ -840,84 +797,41 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    """Tab 2 Global & Delegation ROI: 5 KPIs + 2x2 executive visual grid."""
-    geo_kpi_html = gr.HTML(
-        value=render_kpi_cards_html(compute_geography_kpis(initial_filtered)),
-        elem_classes=["kpi-row-wrap"],
-    )
+def build_geography_tab() -> dict[str, Any]:
+    """Tab 2 Global & Delegation ROI — lazy shell populated on first open."""
+    geo_kpi_html = gr.HTML(value="", elem_classes=["kpi-row-wrap"])
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-top-row"]):
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            map_metric = gr.Radio(
-                choices=[
-                    ("Medals", "medals"),
-                    ("ROI/100", "roi"),
-                    ("Athletes", "athletes"),
-                ],
-                value="medals",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            map_metric = _card_header(
+                "Global Map",
+                [("Medals", "medals"), ("ROI/100", "roi"), ("Athletes", "athletes")],
+                "medals",
             )
-            map_plot = gr.Plot(
-                value=plot_world_choropleth(
-                    initial_filtered, metric="medals", height=218
-                ),
-                show_label=False,
-                container=False,
-            )
+            map_plot = gr.Plot(value=None, show_label=False, container=False)
         with gr.Column(scale=5, elem_classes=["viz-card"]):
-            roi_scale = gr.Radio(
-                choices=[("Log", "log"), ("Linear", "linear")],
-                value="log",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            roi_scale = _card_header(
+                "Delegation ROI",
+                [("Log", "log"), ("Linear", "linear")],
+                "log",
             )
-            roi_plot = gr.Plot(
-                value=plot_delegation_roi_scatter(
-                    initial_filtered, scale="log", height=218
-                ),
-                show_label=False,
-                container=False,
-            )
+            roi_plot = gr.Plot(value=None, show_label=False, container=False)
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-bottom-row"]):
         with gr.Column(scale=5, elem_classes=["viz-card"]):
-            hier_mode = gr.Radio(
-                choices=[("Treemap", "treemap"), ("Sunburst", "sunburst")],
-                value="treemap",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            hier_mode = _card_header(
+                "Medal Hierarchy",
+                [("Treemap", "treemap"), ("Sunburst", "sunburst")],
+                "treemap",
             )
-            hier_plot = gr.Plot(
-                value=plot_medal_hierarchy(
-                    initial_filtered, mode="treemap", height=196
-                ),
-                show_label=False,
-                container=False,
-            )
+            hier_plot = gr.Plot(value=None, show_label=False, container=False)
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            compare_mode = gr.Radio(
-                choices=[
-                    ("Continents", "continents"),
-                    ("NOC Compare", "noc_compare"),
-                    ("Talent Flow", "migration"),
-                ],
-                value="continents",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            compare_mode = _card_header(
+                "Continents & Flows",
+                [("Continents", "continents"), ("NOCs", "noc_compare"), ("Talent Flow", "migration")],
+                "continents",
             )
-            compare_plot = gr.Plot(
-                value=plot_continental_or_compare_or_migration(
-                    initial_filtered, mode="continents", height=196
-                ),
-                show_label=False,
-                container=False,
-            )
+            compare_plot = gr.Plot(value=None, show_label=False, container=False)
 
     return {
         "kpi_html": geo_kpi_html,
@@ -932,92 +846,57 @@ def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    """Tab 3 Athletes, Parity & Profiles: 5 KPIs + Profile Card + Distributions + Parity + Drivers."""
-    ath_kpi_html = gr.HTML(
-        value=render_kpi_cards_html(compute_athletes_kpis(initial_filtered)),
-        elem_classes=["kpi-row-wrap"],
-    )
-    init_choices = get_athlete_choices(initial_filtered, search_query="", limit=200)
-    init_code = init_choices[0][1] if init_choices else None
+def build_athletes_tab() -> dict[str, Any]:
+    """Tab 3 Athletes, Parity & Profiles — lazy shell populated on first open."""
+    ath_kpi_html = gr.HTML(value="", elem_classes=["kpi-row-wrap"])
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-top-row"]):
         with gr.Column(scale=5, elem_classes=["viz-card"]):
+            _card_header("Athlete Profile Card")
             with gr.Row(elem_classes=["ath-search-row"]):
                 search_query = gr.Textbox(
                     value="",
-                    placeholder="Search athlete, NOC, sport…",
+                    placeholder="Search name, NOC, sport…",
                     show_label=False,
                     container=False,
                     elem_classes=["ath-search-box"],
                     scale=4,
-                    min_width=120,
+                    min_width=100,
                 )
                 athlete_picker = gr.Dropdown(
-                    choices=init_choices,
-                    value=init_code,
+                    choices=[],
+                    value=None,
                     multiselect=False,
                     show_label=False,
                     container=False,
                     elem_classes=["ath-picker-dd"],
                     scale=6,
-                    min_width=150,
+                    min_width=130,
                 )
-            profile_html = gr.HTML(
-                value=render_athlete_profile_card_html(initial_filtered, init_code),
-                elem_classes=["ath-card-wrap"],
-            )
+            profile_html = gr.HTML(value="", elem_classes=["ath-card-wrap"])
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            dist_mode = gr.Radio(
-                choices=[
-                    ("Age Box", "age_box"),
-                    ("Violin", "age_violin"),
-                    ("Height", "height_box"),
-                ],
-                value="age_box",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            dist_mode = _card_header(
+                "Age & Height by Sport",
+                [("Age Box", "age_box"), ("Violin", "age_violin"), ("Height", "height_box")],
+                "age_box",
             )
-            dist_plot = gr.Plot(
-                value=plot_age_height_distribution(
-                    initial_filtered, mode="age_box", height=204
-                ),
-                show_label=False,
-                container=False,
-            )
+            dist_plot = gr.Plot(value=None, show_label=False, container=False)
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-bottom-row"]):
         with gr.Column(scale=5, elem_classes=["viz-card"]):
-            parity_mode = gr.Radio(
-                choices=[("Roles", "roles"), ("By Sport", "by_sport")],
-                value="roles",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            parity_mode = _card_header(
+                "Gender Parity Audit",
+                [("Roles", "roles"), ("By Sport", "by_sport")],
+                "roles",
             )
-            parity_plot = gr.Plot(
-                value=plot_gender_parity_audit(
-                    initial_filtered, mode="roles", height=198
-                ),
-                show_label=False,
-                container=False,
-            )
+            parity_plot = gr.Plot(value=None, show_label=False, container=False)
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            driver_mode = gr.Radio(
-                choices=[("Feature Lift", "lift"), ("Age Curve", "age_curve")],
-                value="lift",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            driver_mode = _card_header(
+                "Medallist Drivers (ML Bridge)",
+                [("Lift %", "lift"), ("Age Curve", "age_curve")],
+                "lift",
             )
-            driver_plot = gr.Plot(
-                value=plot_medallist_drivers(
-                    initial_filtered, mode="lift", height=198
-                ),
-                show_label=False,
-                container=False,
-            )
+            driver_plot = gr.Plot(value=None, show_label=False, container=False)
 
     return {
         "kpi_html": ath_kpi_html,
@@ -1033,87 +912,41 @@ def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_sports_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    """Tab 4 Sports, Teams & Results: 5 KPIs + Dominance + Teams + IRM + Results Table."""
-    sp_kpi_html = gr.HTML(
-        value=render_kpi_cards_html(compute_sports_kpis(initial_filtered)),
-        elem_classes=["kpi-row-wrap"],
-    )
+def build_sports_tab() -> dict[str, Any]:
+    """Tab 4 Sports, Teams & Results — lazy shell populated on first open."""
+    sp_kpi_html = gr.HTML(value="", elem_classes=["kpi-row-wrap"])
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-top-row"]):
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            dom_mode = gr.Radio(
-                choices=[
-                    ("Most Open", "open"),
-                    ("Concentrated", "concentrated"),
-                    ("Volume", "volume"),
-                ],
-                value="open",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            dom_mode = _card_header(
+                "Sport Dominance",
+                [("Open", "open"), ("Conc.", "concentrated"), ("Volume", "volume")],
+                "open",
             )
-            dom_plot = gr.Plot(
-                value=plot_sport_dominance(
-                    initial_filtered, mode="open", height=215
-                ),
-                show_label=False,
-                container=False,
-            )
+            dom_plot = gr.Plot(value=None, show_label=False, container=False)
         with gr.Column(scale=5, elem_classes=["viz-card"]):
-            team_mode = gr.Radio(
-                choices=[("Rosters", "rosters"), ("Format Mix", "format_mix")],
-                value="rosters",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            team_mode = _card_header(
+                "Team Ecosystem",
+                [("Rosters", "rosters"), ("Format Mix", "format_mix")],
+                "rosters",
             )
-            team_plot = gr.Plot(
-                value=plot_team_ecosystem(
-                    initial_filtered, mode="rosters", height=215
-                ),
-                show_label=False,
-                container=False,
-            )
+            team_plot = gr.Plot(value=None, show_label=False, container=False)
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-bottom-row"]):
         with gr.Column(scale=5, elem_classes=["viz-card"]):
-            irm_mode = gr.Radio(
-                choices=[
-                    ("By Sport", "by_sport"),
-                    ("IRM Codes", "irm_types"),
-                    ("Qual Marks", "qual_marks"),
-                ],
-                value="by_sport",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            irm_mode = _card_header(
+                "IRM & Outcomes",
+                [("By Sport", "by_sport"), ("Codes", "irm_types"), ("Qual Marks", "qual_marks")],
+                "by_sport",
             )
-            irm_plot = gr.Plot(
-                value=plot_irm_and_outcomes(
-                    initial_filtered, mode="by_sport", height=198
-                ),
-                show_label=False,
-                container=False,
-            )
+            irm_plot = gr.Plot(value=None, show_label=False, container=False)
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            stage_filter = gr.Radio(
-                choices=[
-                    ("Finals", "finals"),
-                    ("Semis", "semis"),
-                    ("IRM", "irm"),
-                    ("All", "all"),
-                ],
-                value="finals",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            stage_filter = _card_header(
+                "Stage Results",
+                [("Finals", "finals"), ("Semis", "semis"), ("IRM", "irm"), ("All", "all")],
+                "finals",
             )
-            results_html = gr.HTML(
-                value=render_results_table_html(
-                    initial_filtered, stage_filter="finals", max_rows=25
-                )
-            )
+            results_html = gr.HTML(value="")
 
     return {
         "kpi_html": sp_kpi_html,
@@ -1128,80 +961,41 @@ def build_sports_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_schedule_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    """Tab 5 Venues & Schedule Ops: 5 KPIs + Venue Map + Gantt + Heatmap + Load/Cancellations."""
-    sch_kpi_html = gr.HTML(
-        value=render_kpi_cards_html(compute_schedule_kpis(initial_filtered)),
-        elem_classes=["kpi-row-wrap"],
-    )
+def build_schedule_tab() -> dict[str, Any]:
+    """Tab 5 Venues & Schedule Ops — lazy shell populated on first open."""
+    sch_kpi_html = gr.HTML(value="", elem_classes=["kpi-row-wrap"])
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-top-row"]):
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            venue_region = gr.Radio(
-                choices=[
-                    ("Paris", "paris"),
-                    ("France", "france"),
-                    ("Tahiti", "tahiti"),
-                ],
-                value="paris",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            venue_region = _card_header(
+                "Venue Map",
+                [("Paris", "paris"), ("France", "france"), ("Tahiti", "tahiti")],
+                "paris",
             )
-            map_plot = gr.Plot(
-                value=plot_venue_map(
-                    initial_filtered, region_view="paris", height=218
-                ),
-                show_label=False,
-                container=False,
-            )
+            map_plot = gr.Plot(value=None, show_label=False, container=False)
         with gr.Column(scale=5, elem_classes=["viz-card"]):
-            gantt_mode = gr.Radio(
-                choices=[("Gantt", "spans"), ("Daily Pace", "daily")],
-                value="spans",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            gantt_mode = _card_header(
+                "Competition Timeline",
+                [("Gantt", "spans"), ("Daily Pace", "daily")],
+                "spans",
             )
-            gantt_plot = gr.Plot(
-                value=plot_schedule_gantt(
-                    initial_filtered, mode="spans", height=218
-                ),
-                show_label=False,
-                container=False,
-            )
+            gantt_plot = gr.Plot(value=None, show_label=False, container=False)
 
     with gr.Row(elem_classes=["viz-grid-row", "geo-bottom-row"]):
         with gr.Column(scale=6, elem_classes=["viz-card"]):
-            heat_mode = gr.Radio(
-                choices=[("All Sessions", "all"), ("Medal Only", "medal")],
-                value="all",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            heat_mode = _card_header(
+                "Peak Load (Paris Hour)",
+                [("All", "all"), ("Medal Only", "medal")],
+                "all",
             )
-            heat_plot = gr.Plot(
-                value=plot_schedule_load_heatmap(
-                    initial_filtered, mode="all", height=196
-                ),
-                show_label=False,
-                container=False,
-            )
+            heat_plot = gr.Plot(value=None, show_label=False, container=False)
         with gr.Column(scale=5, elem_classes=["viz-card"]):
-            ops_mode = gr.Radio(
-                choices=[("Top Venues", "venues"), ("Cancelled", "cancellations")],
-                value="venues",
-                show_label=False,
-                container=False,
-                elem_classes=["inline-sort-toggle"],
+            ops_mode = _card_header(
+                "Venues & Cancellations",
+                [("Top Venues", "venues"), ("Cancelled", "cancellations")],
+                "venues",
             )
-            ops_plot = gr.Plot(
-                value=plot_venue_load_or_cancellations(
-                    initial_filtered, mode="venues", height=196
-                ),
-                show_label=False,
-                container=False,
-            )
+            ops_plot = gr.Plot(value=None, show_label=False, container=False)
 
     return {
         "kpi_html": sch_kpi_html,

@@ -4,32 +4,47 @@ import gradio as gr
 
 from src.analytics.filters import (
     ALL_MEDAL_TYPES,
-    apply_global_filters,
+    DEFAULT_FILTER_KEY,
     get_filter_options,
+    get_filtered_datasets,
     load_datasets,
 )
 from src.ui.tabs import (
     DEFAULT_PAGE_ID,
+    LIVE_ANALYTICS_IDS,
     NAV_PAGES,
     NAV_PAGES_BY_ID,
-    build_athletes_charts_update,
     build_athletes_profile_only_update,
     build_athletes_search_update,
     build_athletes_tab,
-    build_geography_local_update,
     build_geography_tab,
     build_global_slicer_update,
-    build_overview_local_update,
     build_overview_tab,
     build_placeholder_page,
-    build_schedule_local_update,
     build_schedule_tab,
     build_slicers_bar,
-    build_sports_local_update,
     build_sports_tab,
     build_vertical_navbar,
     make_page_switch_fn,
     render_active_tab_tuple,
+    update_ath_dist,
+    update_ath_driver,
+    update_ath_parity,
+    update_geo_compare,
+    update_geo_hier,
+    update_geo_map,
+    update_geo_roi,
+    update_ov_donut,
+    update_ov_top_bar,
+    update_ov_top_right,
+    update_sch_gantt,
+    update_sch_heat,
+    update_sch_map,
+    update_sch_ops,
+    update_sp_dom,
+    update_sp_irm,
+    update_sp_results,
+    update_sp_team,
 )
 from src.ui.theme import CUSTOM_CSS, build_gradio_theme, build_page_header_html
 
@@ -47,7 +62,8 @@ def _reset_and_refresh(active_page_id: str) -> tuple:
     scope = "All Paris 2024" if page["show_filters"] else ""
     header_html = build_page_header_html(page["title"], scope)
 
-    filtered = apply_global_filters(load_datasets()) if page["show_filters"] else None
+    filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY) if page["show_filters"] else None
+    new_synced = {active_page_id: DEFAULT_FILTER_KEY} if active_page_id in LIVE_ANALYTICS_IDS else {}
     tab_updates = render_active_tab_tuple(
         active_page_id,
         filtered,
@@ -68,16 +84,17 @@ def _reset_and_refresh(active_page_id: str) -> tuple:
         *default_ath_toggles,
         *default_sp_toggles,
         *default_sch_toggles,
+        new_synced,
         header_html,
         *tab_updates,
     )
 
 
 def build_app() -> gr.Blocks:
-    """Assemble full-viewport Power BI shell with left rail and 5 live Analytics pages."""
+    """Assemble full-viewport Power BI shell with lazy tabs, LRU cache & 1-plot callbacks."""
     datasets = load_datasets()
     filter_options = get_filter_options(datasets)
-    initial_filtered = apply_global_filters(datasets)
+    initial_filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY)
     default_page = NAV_PAGES_BY_ID[DEFAULT_PAGE_ID]
 
     with gr.Blocks(
@@ -86,9 +103,10 @@ def build_app() -> gr.Blocks:
         fill_height=True,
     ) as app:
         active_page = gr.State(DEFAULT_PAGE_ID)
+        synced_tabs = gr.State({DEFAULT_PAGE_ID: DEFAULT_FILTER_KEY})
 
         with gr.Row(elem_classes=["app-shell"]):
-            with gr.Column(scale=0, min_width=180, elem_classes=["side-nav"]):
+            with gr.Column(scale=0, min_width=174, elem_classes=["side-nav"]):
                 nav_buttons = build_vertical_navbar()
 
             with gr.Column(scale=1, elem_classes=["main-workspace"]):
@@ -128,13 +146,13 @@ def build_app() -> gr.Blocks:
                         if pid == "analytics_overview":
                             overview = build_overview_tab(initial_filtered)
                         elif pid == "analytics_geography":
-                            geography = build_geography_tab(initial_filtered)
+                            geography = build_geography_tab()
                         elif pid == "analytics_athletes":
-                            athletes = build_athletes_tab(initial_filtered)
+                            athletes = build_athletes_tab()
                         elif pid == "analytics_sports":
-                            sports = build_sports_tab(initial_filtered)
+                            sports = build_sports_tab()
                         elif pid == "analytics_schedule":
-                            schedule = build_schedule_tab(initial_filtered)
+                            schedule = build_schedule_tab()
                         else:
                             build_placeholder_page(pid)
                     page_containers.append(container)
@@ -220,7 +238,7 @@ def build_app() -> gr.Blocks:
             *schedule_outputs,
         ]
 
-        # 1. Left sidebar page switching (26 inputs -> 44 outputs)
+        # 1. Left sidebar page switching (27 inputs -> 45 outputs; instant skip when synced)
         ordered_nav_btns = [nav_buttons[p["id"]] for p in NAV_PAGES]
         nav_inputs = [
             *global_slicers,
@@ -234,6 +252,7 @@ def build_app() -> gr.Blocks:
         ]
         nav_outputs = [
             active_page,
+            synced_tabs,
             page_header,
             filter_wrapper,
             reset_btn,
@@ -245,13 +264,14 @@ def build_app() -> gr.Blocks:
             pid = page["id"]
             nav_buttons[pid].click(
                 fn=make_page_switch_fn(pid),
-                inputs=nav_inputs,
+                inputs=[synced_tabs, *nav_inputs],
                 outputs=nav_outputs,
+                show_progress="hidden",
             )
 
-        # 2. Global top slicers (27 inputs -> 27 outputs; refreshes active live tab only)
+        # 2. Global top slicers (27 inputs -> 28 outputs; updates active tab & invalidates others)
         slicer_inputs = [active_page, *nav_inputs]
-        slicer_outputs = [page_header, *all_tab_outputs]
+        slicer_outputs = [synced_tabs, page_header, *all_tab_outputs]
         for component in global_slicers:
             component.change(
                 fn=build_global_slicer_update,
@@ -259,57 +279,133 @@ def build_app() -> gr.Blocks:
                 outputs=slicer_outputs,
             )
 
-        # 3. Tab 1 local toggles
-        for component in overview_toggles:
-            component.change(
-                fn=build_overview_local_update,
-                inputs=[*global_slicers, *overview_toggles],
-                outputs=overview_outputs,
-            )
+        # 3. Surgical 1-plot local toggle callbacks (0.0 ms cache hits, hidden progress)
+        overview["sort_by"].change(
+            fn=update_ov_top_bar,
+            inputs=[*global_slicers, overview["sort_by"]],
+            outputs=[overview["top_bar_plot"]],
+            show_progress="hidden",
+        )
+        overview["top_right_mode"].change(
+            fn=update_ov_top_right,
+            inputs=[*global_slicers, overview["top_right_mode"]],
+            outputs=[overview["top_right_plot"]],
+            show_progress="hidden",
+        )
+        overview["donut_mode"].change(
+            fn=update_ov_donut,
+            inputs=[*global_slicers, overview["donut_mode"]],
+            outputs=[overview["donut_plot"]],
+            show_progress="hidden",
+        )
 
-        # 4. Tab 2 local toggles
-        for component in geography_toggles:
-            component.change(
-                fn=build_geography_local_update,
-                inputs=[*global_slicers, *geography_toggles],
-                outputs=geography_outputs,
-            )
+        geography["map_metric"].change(
+            fn=update_geo_map,
+            inputs=[*global_slicers, geography["map_metric"]],
+            outputs=[geography["map_plot"]],
+            show_progress="hidden",
+        )
+        geography["roi_scale"].change(
+            fn=update_geo_roi,
+            inputs=[*global_slicers, geography["roi_scale"]],
+            outputs=[geography["roi_plot"]],
+            show_progress="hidden",
+        )
+        geography["hier_mode"].change(
+            fn=update_geo_hier,
+            inputs=[*global_slicers, geography["hier_mode"]],
+            outputs=[geography["hier_plot"]],
+            show_progress="hidden",
+        )
+        geography["compare_mode"].change(
+            fn=update_geo_compare,
+            inputs=[*global_slicers, geography["compare_mode"]],
+            outputs=[geography["compare_plot"]],
+            show_progress="hidden",
+        )
 
-        # 5. Tab 3 local controls (search -> picker+card; picker -> card only; toggles -> 3 charts)
         athletes["search_query"].change(
             fn=build_athletes_search_update,
             inputs=[*global_slicers, athletes["search_query"], athletes["athlete_picker"]],
             outputs=[athletes["athlete_picker"], athletes["profile_html"]],
+            show_progress="hidden",
         )
         athletes["athlete_picker"].change(
             fn=build_athletes_profile_only_update,
             inputs=[*global_slicers, athletes["athlete_picker"]],
             outputs=[athletes["profile_html"]],
+            show_progress="hidden",
         )
-        for component in athletes_toggles:
-            component.change(
-                fn=build_athletes_charts_update,
-                inputs=[*global_slicers, *athletes_toggles],
-                outputs=[athletes["dist_plot"], athletes["parity_plot"], athletes["driver_plot"]],
-            )
+        athletes["dist_mode"].change(
+            fn=update_ath_dist,
+            inputs=[*global_slicers, athletes["dist_mode"]],
+            outputs=[athletes["dist_plot"]],
+            show_progress="hidden",
+        )
+        athletes["parity_mode"].change(
+            fn=update_ath_parity,
+            inputs=[*global_slicers, athletes["parity_mode"]],
+            outputs=[athletes["parity_plot"]],
+            show_progress="hidden",
+        )
+        athletes["driver_mode"].change(
+            fn=update_ath_driver,
+            inputs=[*global_slicers, athletes["driver_mode"]],
+            outputs=[athletes["driver_plot"]],
+            show_progress="hidden",
+        )
 
-        # 6. Tab 4 local toggles
-        for component in sports_toggles:
-            component.change(
-                fn=build_sports_local_update,
-                inputs=[*global_slicers, *sports_toggles],
-                outputs=sports_outputs,
-            )
+        sports["dom_mode"].change(
+            fn=update_sp_dom,
+            inputs=[*global_slicers, sports["dom_mode"]],
+            outputs=[sports["dom_plot"]],
+            show_progress="hidden",
+        )
+        sports["team_mode"].change(
+            fn=update_sp_team,
+            inputs=[*global_slicers, sports["team_mode"]],
+            outputs=[sports["team_plot"]],
+            show_progress="hidden",
+        )
+        sports["irm_mode"].change(
+            fn=update_sp_irm,
+            inputs=[*global_slicers, sports["irm_mode"]],
+            outputs=[sports["irm_plot"]],
+            show_progress="hidden",
+        )
+        sports["stage_filter"].change(
+            fn=update_sp_results,
+            inputs=[*global_slicers, sports["stage_filter"]],
+            outputs=[sports["results_html"]],
+            show_progress="hidden",
+        )
 
-        # 7. Tab 5 local toggles
-        for component in schedule_toggles:
-            component.change(
-                fn=build_schedule_local_update,
-                inputs=[*global_slicers, *schedule_toggles],
-                outputs=schedule_outputs,
-            )
+        schedule["venue_region"].change(
+            fn=update_sch_map,
+            inputs=[*global_slicers, schedule["venue_region"]],
+            outputs=[schedule["map_plot"]],
+            show_progress="hidden",
+        )
+        schedule["gantt_mode"].change(
+            fn=update_sch_gantt,
+            inputs=[*global_slicers, schedule["gantt_mode"]],
+            outputs=[schedule["gantt_plot"]],
+            show_progress="hidden",
+        )
+        schedule["heat_mode"].change(
+            fn=update_sch_heat,
+            inputs=[*global_slicers, schedule["heat_mode"]],
+            outputs=[schedule["heat_plot"]],
+            show_progress="hidden",
+        )
+        schedule["ops_mode"].change(
+            fn=update_sch_ops,
+            inputs=[*global_slicers, schedule["ops_mode"]],
+            outputs=[schedule["ops_plot"]],
+            show_progress="hidden",
+        )
 
-        # 8. Reset Filters (no duplicate athlete_picker output)
+        # 4. Reset Filters (no duplicate athlete_picker output)
         reset_controls = [
             *global_slicers,
             *overview_toggles,
@@ -322,7 +418,7 @@ def build_app() -> gr.Blocks:
         reset_btn.click(
             fn=_reset_and_refresh,
             inputs=[active_page],
-            outputs=[*reset_controls, page_header, *all_tab_outputs],
+            outputs=[*reset_controls, synced_tabs, page_header, *all_tab_outputs],
         )
 
     return app

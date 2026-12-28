@@ -307,17 +307,34 @@ def _build_countries_summary(
     if not athletes_f.empty:
         is_mig = athletes_f["is_migrant_birth"].fillna(False).astype(bool)
         mig_known = athletes_f["is_migrant_birth"].notna()
-        ath_work = athletes_f.assign(_is_mig=is_mig, _mig_known=mig_known)
+        ath_work = athletes_f.assign(
+            _is_fem=(athletes_f["gender"] == "Female").astype("int8"),
+            _is_male=(athletes_f["gender"] == "Male").astype("int8"),
+            _is_mig=is_mig.astype("int8"),
+            _mig_known=mig_known.astype("int8"),
+        )
         ath_agg = ath_work.groupby("country_code", as_index=False).agg(
             total_athletes=("code", "size"),
-            female_athletes=("gender", lambda s: int((s == "Female").sum())),
-            male_athletes=("gender", lambda s: int((s == "Male").sum())),
+            female_athletes=("_is_fem", "sum"),
+            male_athletes=("_is_male", "sum"),
             avg_age=("age", "mean"),
             median_age=("age", "median"),
-            num_sports=("disciplines", lambda s: len(extract_unique_pipe_values(s))),
             migrant_birth_count=("_is_mig", "sum"),
             _migrant_known_count=("_mig_known", "sum"),
         )
+        # Vectorized unique sport count per NOC (avoids slow Python groupby lambdas)
+        sp_df = athletes_f[["country_code", "disciplines"]].dropna(subset=["disciplines"])
+        if not sp_df.empty:
+            sp_exp = sp_df.assign(_d=sp_df["disciplines"].astype(str).str.split("|")).explode("_d")
+            sp_exp["_d"] = sp_exp["_d"].str.strip()
+            sp_exp = sp_exp[sp_exp["_d"] != ""]
+            sp_counts = sp_exp.groupby("country_code", as_index=False)["_d"].nunique().rename(
+                columns={"_d": "num_sports"}
+            )
+            ath_agg = ath_agg.merge(sp_counts, on="country_code", how="left")
+        else:
+            ath_agg["num_sports"] = 0
+        ath_agg["num_sports"] = ath_agg["num_sports"].fillna(0).astype("int64")
         ath_agg["female_pct"] = (
             ath_agg["female_athletes"] / ath_agg["total_athletes"] * 100.0
         ).round(1)
@@ -708,3 +725,57 @@ def format_filter_badge(active_filters: dict[str, Any]) -> str:
         meds = [m.replace(" Medal", "") for m in active_filters["medal_types"]]
         parts.append(", ".join(meds) if meds else "No Medals")
     return " · ".join(parts) if parts else "All Paris 2024"
+
+
+FilterKey = tuple[
+    tuple[str, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+    tuple[str, ...],
+]
+
+
+def make_filter_key(
+    countries: list[str] | tuple[str, ...] | None = None,
+    sports: list[str] | tuple[str, ...] | None = None,
+    event_formats: list[str] | tuple[str, ...] | None = None,
+    age_groups: list[str] | tuple[str, ...] | None = None,
+    genders: list[str] | tuple[str, ...] | None = None,
+    medal_types: list[str] | tuple[str, ...] | None = None,
+) -> FilterKey:
+    """Build a canonical hashable key for LRU-cached filtered dataset lookups."""
+    med_raw = ALL_MEDAL_TYPES if medal_types is None else medal_types
+    return (
+        tuple(sorted({str(x).strip() for x in (countries or []) if str(x).strip()})),
+        tuple(sorted({str(x).strip() for x in (sports or []) if str(x).strip()})),
+        tuple(sorted({str(x).strip() for x in (event_formats or []) if str(x).strip()})),
+        tuple(sorted({str(x).strip() for x in (age_groups or []) if str(x).strip()})),
+        tuple(sorted({str(x).strip() for x in (genders or []) if str(x).strip()})),
+        tuple(sorted({str(x).strip() for x in med_raw if str(x).strip() in ALL_MEDAL_TYPES})),
+    )
+
+
+DEFAULT_FILTER_KEY: FilterKey = make_filter_key(None, None, None, None, None, None)
+
+
+@lru_cache(maxsize=64)
+def get_filtered_datasets(
+    countries_t: tuple[str, ...],
+    sports_t: tuple[str, ...],
+    formats_t: tuple[str, ...],
+    ages_t: tuple[str, ...],
+    genders_t: tuple[str, ...],
+    medals_t: tuple[str, ...],
+) -> dict[str, Any]:
+    """Return LRU-cached filtered dataset bundle (~0.0 ms on repeat slicer states)."""
+    return apply_global_filters(
+        load_datasets(),
+        countries=list(countries_t),
+        sports=list(sports_t),
+        event_formats=list(formats_t),
+        age_groups=list(ages_t),
+        genders=list(genders_t),
+        medal_types=list(medals_t),
+    )

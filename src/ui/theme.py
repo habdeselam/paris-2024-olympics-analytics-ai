@@ -36,14 +36,17 @@ html, body {
 .app-shell {
     display: flex !important;
     flex-direction: row !important;
+    flex-wrap: nowrap !important;
     align-items: stretch !important;
     gap: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100vw !important;
+    max-width: 100vw !important;
+    box-sizing: border-box !important;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
     html, body, .gradio-container, .app-shell {
         height: 100vh !important;
         overflow: hidden !important;
@@ -58,20 +61,21 @@ html, body {
     }
 }
 
-/* ---------- Slim Left Vertical Rail (180px) ---------- */
+/* ---------- Slim Left Vertical Rail (174px) ---------- */
 .side-nav {
-    width: 180px !important;
-    min-width: 180px !important;
-    max-width: 180px !important;
-    flex: 0 0 180px !important;
+    width: 174px !important;
+    min-width: 174px !important;
+    max-width: 174px !important;
+    flex: 0 0 174px !important;
     background: #E7F0F2 !important;
     border-right: 1px solid #D3E1E5 !important;
     border-radius: 0 !important;
-    padding: 10px 8px 10px 8px !important;
+    padding: 10px 7px 10px 7px !important;
     display: flex !important;
     flex-direction: column !important;
     gap: 2px !important;
     box-shadow: none !important;
+    box-sizing: border-box !important;
 }
 
 .side-nav > div,
@@ -189,13 +193,16 @@ html, body {
 /* ---------- Right Full-Viewport Workspace (Flush Top) ---------- */
 .main-workspace {
     flex: 1 1 0% !important;
+    width: calc(100% - 174px) !important;
+    max-width: calc(100% - 174px) !important;
     min-width: 0 !important;
     background: #F4F6F9 !important;
-    padding: 5px 12px 6px 12px !important;
+    padding: 5px 10px 6px 10px !important;
     display: flex !important;
     flex-direction: column !important;
     gap: 5px !important;
     margin: 0 !important;
+    box-sizing: border-box !important;
 }
 
 .main-workspace > div,
@@ -210,6 +217,7 @@ html, body {
 .title-row {
     display: flex !important;
     flex-direction: row !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 10px !important;
@@ -281,6 +289,7 @@ html, body {
 .slicers-row {
     display: flex !important;
     flex-direction: row !important;
+    flex-wrap: nowrap !important;
     align-items: flex-end !important;
     gap: 6px !important;
     width: 100% !important;
@@ -407,6 +416,9 @@ html, body {
 .viz-grid-row {
     flex: 1 1 0% !important;
     min-height: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
     gap: 8px !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -431,9 +443,109 @@ html, body {
     min-width: 0 !important;
     min-height: 0 !important;
     height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
     overflow: hidden !important;
     position: relative !important;
     box-shadow: none !important;
+    box-sizing: border-box !important;
+}
+
+.card-header {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+    padding: 1px 2px 3px 2px !important;
+    margin: 0 0 2px 0 !important;
+    border-bottom: 1px solid #F1F5F9 !important;
+    flex: 0 0 auto !important;
+    min-height: 22px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+.card-header > .block,
+.card-header > .html-container,
+.card-header .prose {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+}
+
+.card-title-wrap {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+}
+
+.card-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #0F172A;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.card-toggle {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: fit-content !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+}
+
+.card-toggle > span {
+    display: none !important;
+}
+
+.card-toggle .wrap {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 2px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+.card-toggle label {
+    background: #F4F6F9 !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 2px !important;
+    padding: 1px 5px !important;
+    font-size: 8.6px !important;
+    font-weight: 600 !important;
+    color: #475569 !important;
+    margin: 0 !important;
+    line-height: 1.25 !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+}
+
+.card-toggle label.selected {
+    background: #0F5C6E !important;
+    border-color: #0F5C6E !important;
+    color: #FFFFFF !important;
+}
+
+.card-toggle input[type="radio"] {
+    display: none !important;
+}
+
+.viz-card > .plot-container,
+.viz-card > .block.svelte-12cmxck,
+.viz-card .plot-wrap {
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
 }
 
 .viz-card .block,
@@ -446,7 +558,7 @@ html, body {
     margin: 0 !important;
 }
 
-/* Hide Plotly floating toolbar icons so they never clash with inline toggles */
+/* Hide Plotly floating toolbar icons */
 .viz-card .modebar,
 .viz-card .modebar-container {
     display: none !important;
@@ -456,6 +568,9 @@ html, body {
 .hero-layout-row {
     flex: 1 1 0% !important;
     min-height: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
     gap: 8px !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -470,7 +585,7 @@ html, body {
     min-height: 0 !important;
     min-width: 0 !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 3px 6px 2px 6px !important;
 }
 
 .hero-right-col {
@@ -493,6 +608,9 @@ html, body {
 .hero-right-bottom {
     flex: 1 1 0% !important;
     min-height: 0 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
     gap: 8px !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -503,49 +621,31 @@ html, body {
 /* ---------- Compact Power BI Top Multi-Medal Stars Table ---------- */
 .stars-card {
     background: #FFFFFF;
-    padding: 4px 6px 2px 6px;
-    height: 100%;
+    padding: 2px 3px 0 3px;
+    flex: 1 1 0%;
+    min-height: 0;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
     font-family: "Segoe UI", Inter, sans-serif;
-}
-
-.stars-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    margin-bottom: 4px;
-    padding-bottom: 3px;
-    border-bottom: 1px solid #EEF2F6;
-}
-
-.stars-title {
-    font-size: 11.5px;
-    font-weight: 700;
-    color: #1E293B;
-}
-
-.stars-sub {
-    font-size: 8.8px;
-    color: #64748B;
 }
 
 .stars-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 10px;
+    font-size: 9.6px;
     table-layout: fixed;
 }
 
 .stars-table th {
-    font-size: 8.5px;
+    font-size: 8px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: #64748B;
     text-align: left;
-    padding: 2px 3px 4px 3px;
+    padding: 2px 2px 3px 2px;
     border-bottom: 1px solid #E2E8F0;
 }
 
@@ -556,7 +656,7 @@ html, body {
 }
 
 .stars-table td {
-    padding: 4.5px 3px;
+    padding: 3px 2px;
     border-bottom: 1px solid #F1F5F9;
     color: #1E293B;
     white-space: nowrap;
@@ -564,14 +664,14 @@ html, body {
     text-overflow: ellipsis;
 }
 
-.stars-table th:nth-child(1) { width: 18px; }
-.stars-table th:nth-child(2) { width: 34%; }
-.stars-table th:nth-child(3) { width: 34px; }
-.stars-table th:nth-child(4) { width: 22%; }
+.stars-table th:nth-child(1) { width: 16px; }
+.stars-table th:nth-child(2) { width: 37%; }
+.stars-table th:nth-child(3) { width: 30px; }
+.stars-table th:nth-child(4) { width: 24%; }
 .stars-table th:nth-child(5),
 .stars-table th:nth-child(6),
-.stars-table th:nth-child(7) { width: 22px; }
-.stars-table th:nth-child(8) { width: 26px; }
+.stars-table th:nth-child(7) { width: 20px; }
+.stars-table th:nth-child(8) { width: 24px; }
 
 .stars-table td.ath-name { font-weight: 600; color: #0F172A; }
 .stars-table td.noc { font-weight: 600; color: #475569; font-size: 9px; }
@@ -810,12 +910,15 @@ html, body {
 }
 
 .ath-meta-val {
-    font-size: 9.8px;
+    font-size: 9.4px;
+    line-height: 1.22;
     color: #0F172A;
     font-weight: 500;
-    white-space: nowrap;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .ath-bio {
@@ -836,35 +939,20 @@ html, body {
 /* ---------- Tab 4: Stage Results Drill-Down Table ---------- */
 .results-card {
     background: #FFFFFF;
-    padding: 4px 6px 2px 6px;
-    height: 100%;
+    padding: 1px 2px 0 2px;
+    flex: 1 1 0%;
+    min-height: 0;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
     font-family: "Segoe UI", Inter, sans-serif;
 }
 
-.results-head {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 3px;
-    padding-bottom: 3px;
-    border-bottom: 1px solid #EEF2F6;
-    padding-right: 175px;
-}
-
-.results-title {
-    font-size: 11.5px;
-    font-weight: 700;
-    color: #1E293B;
-    white-space: nowrap;
-}
-
-.results-sub {
-    font-size: 8.8px;
+.results-meta {
+    font-size: 8.5px;
     color: #64748B;
-    white-space: nowrap;
+    padding: 0 2px 2px 2px;
+    flex: 0 0 auto;
 }
 
 .results-scroll {
@@ -872,13 +960,13 @@ html, body {
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    max-height: 168px;
+    max-height: 146px;
 }
 
 .results-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 9.2px;
+    font-size: 9px;
     table-layout: fixed;
 }
 
@@ -886,13 +974,13 @@ html, body {
     position: sticky;
     top: 0;
     background: #FFFFFF;
-    font-size: 8px;
+    font-size: 7.8px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: #64748B;
     text-align: left;
-    padding: 2px 3px 3px 3px;
+    padding: 2px 2px 3px 2px;
     border-bottom: 1px solid #E2E8F0;
     z-index: 2;
 }
@@ -904,7 +992,7 @@ html, body {
 }
 
 .results-table td {
-    padding: 2.8px 3px;
+    padding: 2.5px 2px;
     border-bottom: 1px solid #F1F5F9;
     color: #1E293B;
     white-space: nowrap;
@@ -912,14 +1000,14 @@ html, body {
     text-overflow: ellipsis;
 }
 
-.results-table th:nth-child(1) { width: 14%; }
-.results-table th:nth-child(2) { width: 17%; }
+.results-table th:nth-child(1) { width: 15%; }
+.results-table th:nth-child(2) { width: 20%; }
 .results-table th:nth-child(3) { width: 13%; }
-.results-table th:nth-child(4) { width: 22%; }
-.results-table th:nth-child(5) { width: 34px; }
-.results-table th:nth-child(6) { width: 34px; }
-.results-table th:nth-child(7) { width: 11%; }
-.results-table th:nth-child(8) { width: 36px; }
+.results-table th:nth-child(4) { width: 24%; }
+.results-table th:nth-child(5) { width: 32px; }
+.results-table th:nth-child(6) { width: 30px; }
+.results-table th:nth-child(7) { width: 12%; }
+.results-table th:nth-child(8) { width: 30px; }
 
 .results-table td.r-sport { font-weight: 600; color: #0F5C6E; }
 .results-table td.r-part { font-weight: 600; color: #0F172A; }
@@ -947,7 +1035,7 @@ footer {
     display: none !important;
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 899px) {
     .app-shell {
         flex-direction: column !important;
         width: 100% !important;
@@ -957,6 +1045,10 @@ footer {
         max-width: 100% !important;
         min-width: 0 !important;
         flex: none !important;
+    }
+    .main-workspace {
+        width: 100% !important;
+        max-width: 100% !important;
     }
     .slicers-row {
         flex-wrap: wrap !important;
