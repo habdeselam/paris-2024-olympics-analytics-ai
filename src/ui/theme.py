@@ -47,8 +47,15 @@ html, body {
 }
 
 @media (min-width: 900px) {
-    html, body, .gradio-container, .app-shell {
+    html,
+    body,
+    .gradio-container,
+    .gradio-container > .main,
+    .gradio-container .contain,
+    .gradio-container .fillable,
+    .app-shell {
         height: 100vh !important;
+        max-height: 100vh !important;
         overflow: hidden !important;
     }
     .side-nav {
@@ -57,8 +64,8 @@ html, body {
     }
     .main-workspace {
         height: 100vh !important;
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
+        max-height: 100vh !important;
+        overflow: hidden !important;
     }
 }
 
@@ -201,15 +208,14 @@ html, body {
     max-width: calc(100% - 174px) !important;
     min-width: 0 !important;
     background: #F4F6F9 !important;
-    padding: 5px 10px 6px 10px !important;
+    padding: 4px 10px 4px 10px !important;
     display: flex !important;
     flex-direction: column !important;
     flex-wrap: nowrap !important;
-    gap: 5px !important;
+    gap: 4px !important;
     margin: 0 !important;
     box-sizing: border-box !important;
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
+    overflow: hidden !important;
 }
 
 .main-workspace > div,
@@ -230,8 +236,8 @@ html, body {
     gap: 8px !important;
     padding: 0 !important;
     margin: 0 !important;
-    min-height: 26px !important;
-    max-height: 30px !important;
+    min-height: 22px !important;
+    max-height: 24px !important;
     flex: 0 0 auto !important;
 }
 
@@ -255,7 +261,7 @@ html, body {
 
 .exec-title {
     margin: 0;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 700;
     letter-spacing: -0.015em;
     color: #0F172A;
@@ -281,8 +287,8 @@ html, body {
     color: #334155 !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    height: 25px !important;
-    min-height: 25px !important;
+    height: 22px !important;
+    min-height: 22px !important;
     padding: 0 10px !important;
     font-size: 10.5px !important;
     font-weight: 600 !important;
@@ -300,7 +306,7 @@ html, body {
 /* Row 2: Dedicated Full-Width Slicer Bar (5 slicers, 100% visible) */
 .slicers-row-wrap {
     flex: 0 0 auto !important;
-    padding: 0 0 5px 0 !important;
+    padding: 0 0 3px 0 !important;
     border-bottom: 1px solid #DCE4EC !important;
     margin: 0 !important;
 }
@@ -361,8 +367,8 @@ html, body {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    min-height: 27px !important;
-    max-height: 27px !important;
+    min-height: 24px !important;
+    max-height: 24px !important;
     overflow: hidden !important;
     padding: 0 6px !important;
     box-shadow: none !important;
@@ -373,7 +379,7 @@ html, body {
     font-size: 10.5px !important;
     color: #0F172A !important;
     padding: 1px 0 !important;
-    height: 22px !important;
+    height: 20px !important;
 }
 
 .slicer-dd .token {
@@ -403,9 +409,9 @@ html, body {
     background: #FFFFFF !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    padding: 2px 5px !important;
+    padding: 1px 5px !important;
     margin: 0 !important;
-    height: 27px !important;
+    height: 24px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 3px !important;
@@ -432,15 +438,15 @@ html, body {
 
 /* ---------- Page Body & Zero-Overlap Bento Grid ---------- */
 .page-body {
-    flex: 1 0 auto !important;
+    flex: 1 1 0% !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     flex-wrap: nowrap !important;
-    gap: 6px !important;
+    gap: 5px !important;
     padding: 0 !important;
     margin: 0 !important;
-    overflow: visible !important;
+    overflow: hidden !important;
 }
 
 .page-body.page-inactive {
@@ -460,32 +466,24 @@ html, body {
 }
 
 .viz-grid-row {
-    flex: 1 0 auto !important;
+    flex: 1 1 0% !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
-    gap: 8px !important;
+    gap: 6px !important;
     margin: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
-    overflow: visible !important;
+    overflow: hidden !important;
 }
 
 .geo-top-row {
-    flex: 11 0 auto !important;
-}
-
-.geo-top-row > .viz-card {
-    min-height: 314px !important;
+    flex: 104 1 0% !important;
 }
 
 .geo-bottom-row {
-    flex: 10 0 auto !important;
-}
-
-.geo-bottom-row > .viz-card {
-    min-height: 304px !important;
+    flex: 100 1 0% !important;
 }
 
 .viz-card {
@@ -495,8 +493,8 @@ html, body {
     padding: 3px 6px 2px 6px !important;
     margin: 0 !important;
     min-width: 0 !important;
-    min-height: 296px !important;
-    height: auto !important;
+    min-height: 0 !important;
+    height: 100% !important;
     display: flex !important;
     flex-direction: column !important;
     flex-wrap: nowrap !important;
@@ -508,11 +506,36 @@ html, body {
 }
 
 .viz-card > div:not(.card-header):not(.ath-search-row) {
-    flex: 1 1 auto !important;
+    flex: 1 1 0% !important;
     width: 100% !important;
     max-width: 100% !important;
     min-width: 0 !important;
     min-height: 0 !important;
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    overflow: hidden !important;
+}
+
+.viz-card > div:not(.card-header):not(.ath-search-row) > div,
+.viz-card [data-testid="plotly"],
+.viz-card .stars-card-wrap .html-container,
+.viz-card .stars-card-wrap .prose,
+.viz-card .ath-card-wrap .html-container,
+.viz-card .ath-card-wrap .prose,
+.viz-card .results-card-wrap .html-container,
+.viz-card .results-card-wrap .prose {
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
 }
 
 .card-header {
@@ -522,11 +545,11 @@ html, body {
     align-items: center !important;
     justify-content: space-between !important;
     gap: 6px !important;
-    padding: 1px 2px 3px 2px !important;
-    margin: 0 0 2px 0 !important;
+    padding: 0 2px 2px 2px !important;
+    margin: 0 0 1px 0 !important;
     border-bottom: 1px solid #F1F5F9 !important;
     flex: 0 0 auto !important;
-    min-height: 22px !important;
+    min-height: 20px !important;
     width: 100% !important;
     box-sizing: border-box !important;
 }
@@ -649,21 +672,21 @@ html, body {
 
 /* ---------- Layout A: 3-Panel Hero Grid ---------- */
 .hero-layout-row {
-    flex: 1 0 auto !important;
+    flex: 1 1 0% !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
-    gap: 8px !important;
+    gap: 6px !important;
     margin: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
-    overflow: visible !important;
+    overflow: hidden !important;
 }
 
 .hero-left-col {
-    height: auto !important;
-    min-height: 608px !important;
+    height: 100% !important;
+    min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     flex-wrap: nowrap !important;
@@ -674,41 +697,41 @@ html, body {
 }
 
 .hero-right-col {
-    height: auto !important;
-    min-height: 608px !important;
+    height: 100% !important;
+    min-height: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     flex-wrap: nowrap !important;
-    gap: 8px !important;
+    gap: 6px !important;
     min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
 }
 
 .hero-right-top {
-    flex: 1 0 auto !important;
-    min-height: 304px !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
     height: auto !important;
     flex-wrap: nowrap !important;
     overflow: hidden !important;
 }
 
 .hero-right-bottom {
-    flex: 1 0 auto !important;
+    flex: 1 1 0% !important;
     min-height: 0 !important;
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
-    gap: 8px !important;
+    gap: 6px !important;
     margin: 0 !important;
     padding: 0 !important;
     align-items: stretch !important;
-    overflow: visible !important;
+    overflow: hidden !important;
 }
 
 .hero-right-bottom > .viz-card {
-    min-height: 296px !important;
-    height: auto !important;
+    height: 100% !important;
+    min-height: 0 !important;
 }
 
 /* ---------- Compact Power BI Top Multi-Medal Stars Table ---------- */
@@ -856,8 +879,8 @@ html, body {
     display: flex !important;
     flex-direction: row !important;
     align-items: center !important;
-    gap: 6px !important;
-    margin: 2px 2px 4px 2px !important;
+    gap: 5px !important;
+    margin: 1px 0 3px 0 !important;
     padding: 0 !important;
     flex: 0 0 auto !important;
 }
@@ -878,10 +901,10 @@ html, body {
     background: #F8FAFC !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 3px !important;
-    min-height: 26px !important;
-    max-height: 26px !important;
-    height: 26px !important;
-    font-size: 10.5px !important;
+    min-height: 23px !important;
+    max-height: 23px !important;
+    height: 23px !important;
+    font-size: 10px !important;
     padding: 0 6px !important;
     box-shadow: none !important;
 }
@@ -894,12 +917,12 @@ html, body {
 
 .ath-card {
     background: #FFFFFF;
-    padding: 4px 6px;
+    padding: 3px 5px;
     height: 100%;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3px;
     overflow-y: auto;
     font-family: "Segoe UI", Inter, sans-serif;
 }
@@ -914,22 +937,22 @@ html, body {
 .ath-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     border-bottom: 1px solid #EEF2F6;
-    padding-bottom: 5px;
+    padding-bottom: 3px;
 }
 
 .ath-avatar {
-    width: 34px;
-    height: 34px;
+    width: 28px;
+    height: 28px;
     border-radius: 50%;
     color: #FFFFFF;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 34px;
+    flex: 0 0 28px;
     letter-spacing: 0.03em;
 }
 
@@ -994,7 +1017,7 @@ html, body {
 .ath-meta-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 10px;
+    gap: 3px 8px;
 }
 
 .ath-meta-item {
@@ -1025,11 +1048,11 @@ html, body {
 .ath-bio {
     margin-top: auto;
     font-size: 9px;
-    line-height: 1.32;
+    line-height: 1.25;
     color: #334155;
     background: #F8FAFC;
     border-left: 2.5px solid #0F5C6E;
-    padding: 4px 6px;
+    padding: 3px 5px;
 }
 
 .ath-bio-lbl {
@@ -1043,6 +1066,8 @@ html, body {
     padding: 1px 2px 0 2px;
     flex: 1 1 0%;
     min-height: 0;
+    height: 100%;
+    overflow: hidden;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -1061,7 +1086,7 @@ html, body {
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    max-height: 245px;
+    max-height: none;
 }
 
 .results-table {
@@ -1137,6 +1162,16 @@ footer {
 }
 
 @media (max-width: 899px) {
+    html,
+    body,
+    .gradio-container,
+    .app-shell,
+    .main-workspace,
+    .page-body {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
     .app-shell {
         flex-direction: column !important;
         width: 100% !important;
@@ -1150,6 +1185,10 @@ footer {
     .main-workspace {
         width: 100% !important;
         max-width: 100% !important;
+    }
+    .viz-card {
+        min-height: 290px !important;
+        height: auto !important;
     }
     .slicers-row {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;

@@ -147,11 +147,11 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
                 border: 1px solid #E2E8F0;
                 border-top: 2.5px solid {accent};
                 border-radius: 3px;
-                padding: 5px 10px;
+                padding: 4px 9px;
                 min-width: 0;
             ">
                 <div style="
-                    font-size: 9px;
+                    font-size: 8.5px;
                     font-weight: 700;
                     letter-spacing: 0.06em;
                     text-transform: uppercase;
@@ -162,7 +162,7 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
                     margin-bottom: 1px;
                 ">{html.escape(str(kpi['title']))}</div>
                 <div style="
-                    font-size: 16.5px;
+                    font-size: 15.5px;
                     font-weight: 700;
                     line-height: 1.15;
                     color: #0F172A;
@@ -170,10 +170,10 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
-                    margin-bottom: 2px;
+                    margin-bottom: 1px;
                 ">{html.escape(str(kpi['value_fmt']))}</div>
                 <div style="
-                    font-size: 9.5px;
+                    font-size: 9px;
                     color: #64748B;
                     white-space: nowrap;
                     overflow: hidden;
@@ -183,7 +183,7 @@ def render_kpi_cards_html(kpis: list[dict[str, Any]]) -> str:
             """
         )
     return (
-        '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0;'
+        '<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:0;'
         'font-family:Segoe UI,Inter,system-ui,sans-serif;">'
         + "".join(cards_html)
         + "</div>"

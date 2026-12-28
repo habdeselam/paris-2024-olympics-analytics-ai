@@ -133,19 +133,49 @@ NAV_PAGES_BY_ID: dict[str, dict[str, Any]] = {p["id"]: p for p in NAV_PAGES}
 DEFAULT_PAGE_ID = "analytics_overview"
 
 INITIAL_RESIZE_JS = """() => {
-  const resizeActive = () => {
-    const active = document.querySelector(".page-body.page-active");
-    if (active && window.Plotly) {
-      active.querySelectorAll(".js-plotly-plot").forEach((gd) => {
-        try { window.Plotly.Plots.resize(gd); } catch (e) {}
-      });
-    }
-    window.dispatchEvent(new Event("resize"));
+  const fitPlots = (root) => {
+    if (!window.Plotly) return;
+    const scope = root || document.querySelector(".page-body.page-active") || document;
+    scope.querySelectorAll('[data-testid="plotly"].js-plotly-plot').forEach((gd) => {
+      const box = gd.parentElement || gd;
+      const rect = box.getBoundingClientRect();
+      const w = Math.floor(rect.width);
+      const h = Math.floor(rect.height);
+      if (w < 60 || h < 60) return;
+      const curW = Math.floor(gd._fullLayout?.width || 0);
+      const curH = Math.floor(gd._fullLayout?.height || 0);
+      if (Math.abs(curW - w) > 2 || Math.abs(curH - h) > 2) {
+        try {
+          window.Plotly.relayout(gd, { width: w, height: h });
+        } catch (e) {
+          try { window.Plotly.Plots.resize(gd); } catch (_) {}
+        }
+      }
+    });
   };
-  requestAnimationFrame(resizeActive);
-  setTimeout(resizeActive, 100);
-  setTimeout(resizeActive, 350);
-  setTimeout(resizeActive, 700);
+  window.__parisFitPlots = fitPlots;
+
+  if (!window.__parisObserversReady) {
+    window.__parisObserversReady = true;
+    let resizeTimer = null;
+    const scheduleFit = (delay = 40) => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => fitPlots(), delay);
+    };
+    const ws = document.querySelector(".main-workspace") || document.body;
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => scheduleFit(40));
+      ro.observe(ws);
+    }
+    if (window.MutationObserver) {
+      const mo = new MutationObserver(() => scheduleFit(60));
+      mo.observe(ws, { childList: true, subtree: true });
+    }
+    window.addEventListener("resize", () => scheduleFit(50));
+  }
+
+  requestAnimationFrame(() => fitPlots());
+  [120, 350, 700, 1200].forEach((ms) => setTimeout(() => fitPlots(), ms));
 }"""
 
 
@@ -178,16 +208,21 @@ def make_page_switch_js(target_page_id: str) -> str:
   if (sp) sp.style.display = showFilters ? "" : "none";
   const resizePlots = () => {{
     const container = document.getElementById("page-" + pid);
-    if (container && window.Plotly) {{
+    if (window.__parisFitPlots && container) {{
+      window.__parisFitPlots(container);
+    }} else if (container && window.Plotly) {{
       container.querySelectorAll(".js-plotly-plot").forEach((gd) => {{
         try {{ window.Plotly.Plots.resize(gd); }} catch (e) {{}}
       }});
+      window.dispatchEvent(new Event("resize"));
+    }} else {{
+      window.dispatchEvent(new Event("resize"));
     }}
-    window.dispatchEvent(new Event("resize"));
   }};
   requestAnimationFrame(resizePlots);
-  setTimeout(resizePlots, 100);
-  setTimeout(resizePlots, 300);
+  setTimeout(resizePlots, 60);
+  setTimeout(resizePlots, 200);
+  setTimeout(resizePlots, 450);
 }}"""
 
 
@@ -283,13 +318,13 @@ def render_overview_outputs(
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
     kpi_html = render_kpi_cards_html(compute_overview_kpis(filtered))
     top_bar_fig = plot_top_countries_medals(
-        filtered, top_n=10, sort_by=sort_by or "olympic", height=550
+        filtered, top_n=10, sort_by=sort_by or "olympic", height=None
     )
     top_right_fig = plot_daily_medals_or_format(
-        filtered, mode=top_right_mode or "daily", height=265
+        filtered, mode=top_right_mode or "daily", height=None
     )
     donut_fig = plot_medal_distribution_donut(
-        filtered, mode=donut_mode or "tier", height=260
+        filtered, mode=donut_mode or "tier", height=None
     )
     stars_html = render_top_stars_table_html(filtered, top_n=8)
     return kpi_html, top_bar_fig, top_right_fig, donut_fig, stars_html
@@ -304,16 +339,16 @@ def render_geography_outputs(
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
     kpi_html = render_kpi_cards_html(compute_geography_kpis(filtered))
     map_fig = plot_world_choropleth(
-        filtered, metric=map_metric or "medals", height=275
+        filtered, metric=map_metric or "medals", height=None
     )
     roi_fig = plot_delegation_roi_scatter(
-        filtered, scale=roi_scale or "log", height=275
+        filtered, scale=roi_scale or "log", height=None
     )
     hier_fig = plot_medal_hierarchy(
-        filtered, mode=hier_mode or "treemap", height=265
+        filtered, mode=hier_mode or "treemap", height=None
     )
     compare_fig = plot_continental_or_compare_or_migration(
-        filtered, mode=compare_mode or "continents", height=265
+        filtered, mode=compare_mode or "continents", height=None
     )
     return kpi_html, map_fig, roi_fig, hier_fig, compare_fig
 
@@ -346,13 +381,13 @@ def render_athletes_outputs(
         filtered, search_query=search_query, selected_code=selected_code
     )
     dist_fig = plot_age_height_distribution(
-        filtered, mode=dist_mode or "age_box", height=275
+        filtered, mode=dist_mode or "age_box", height=None
     )
     parity_fig = plot_gender_parity_audit(
-        filtered, mode=parity_mode or "roles", height=265
+        filtered, mode=parity_mode or "roles", height=None
     )
     driver_fig = plot_medallist_drivers(
-        filtered, mode=driver_mode or "lift", height=265
+        filtered, mode=driver_mode or "lift", height=None
     )
     return kpi_html, picker_update, profile_html, dist_fig, parity_fig, driver_fig
 
@@ -366,13 +401,13 @@ def render_sports_outputs(
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
     kpi_html = render_kpi_cards_html(compute_sports_kpis(filtered))
     dom_fig = plot_sport_dominance(
-        filtered, mode=dom_mode or "open", height=275
+        filtered, mode=dom_mode or "open", height=None
     )
     team_fig = plot_team_ecosystem(
-        filtered, mode=team_mode or "rosters", height=275
+        filtered, mode=team_mode or "rosters", height=None
     )
     irm_fig = plot_irm_and_outcomes(
-        filtered, mode=irm_mode or "by_sport", height=265
+        filtered, mode=irm_mode or "by_sport", height=None
     )
     results_html = render_results_table_html(
         filtered, stage_filter=stage_filter or "finals", max_rows=25
@@ -389,16 +424,16 @@ def render_schedule_outputs(
 ) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure]:
     kpi_html = render_kpi_cards_html(compute_schedule_kpis(filtered))
     map_fig = plot_venue_map(
-        filtered, region_view=venue_region or "paris", height=275
+        filtered, region_view=venue_region or "paris", height=None
     )
     gantt_fig = plot_schedule_gantt(
-        filtered, mode=gantt_mode or "spans", height=275
+        filtered, mode=gantt_mode or "spans", height=None
     )
     heat_fig = plot_schedule_load_heatmap(
-        filtered, mode=heat_mode or "all", height=265
+        filtered, mode=heat_mode or "all", height=None
     )
     ops_fig = plot_venue_load_or_cancellations(
-        filtered, mode=ops_mode or "venues", height=265
+        filtered, mode=ops_mode or "venues", height=None
     )
     return kpi_html, map_fig, gantt_fig, heat_fig, ops_fig
 
@@ -449,31 +484,31 @@ def build_global_slicer_update_all(
 # ---------- Surgical 1-Plot Local Toggle Callbacks (0.0 ms cache hit) ----------
 
 def update_ov_top_bar(c, s, ef, ag, g, m, sort_by: str) -> go.Figure:
-    return plot_top_countries_medals(_get_cached_filtered(c, s, ef, ag, g, m), top_n=10, sort_by=sort_by or "olympic", height=550)
+    return plot_top_countries_medals(_get_cached_filtered(c, s, ef, ag, g, m), top_n=10, sort_by=sort_by or "olympic", height=None)
 
 
 def update_ov_top_right(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_daily_medals_or_format(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "daily", height=265)
+    return plot_daily_medals_or_format(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "daily", height=None)
 
 
 def update_ov_donut(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_medal_distribution_donut(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "tier", height=260)
+    return plot_medal_distribution_donut(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "tier", height=None)
 
 
 def update_geo_map(c, s, ef, ag, g, m, metric: str) -> go.Figure:
-    return plot_world_choropleth(_get_cached_filtered(c, s, ef, ag, g, m), metric=metric or "medals", height=275)
+    return plot_world_choropleth(_get_cached_filtered(c, s, ef, ag, g, m), metric=metric or "medals", height=None)
 
 
 def update_geo_roi(c, s, ef, ag, g, m, scale: str) -> go.Figure:
-    return plot_delegation_roi_scatter(_get_cached_filtered(c, s, ef, ag, g, m), scale=scale or "log", height=275)
+    return plot_delegation_roi_scatter(_get_cached_filtered(c, s, ef, ag, g, m), scale=scale or "log", height=None)
 
 
 def update_geo_hier(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_medal_hierarchy(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "treemap", height=265)
+    return plot_medal_hierarchy(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "treemap", height=None)
 
 
 def update_geo_compare(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_continental_or_compare_or_migration(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "continents", height=265)
+    return plot_continental_or_compare_or_migration(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "continents", height=None)
 
 
 def build_athletes_search_update(c, s, ef, ag, g, m, search_query: str, current_code: str | None) -> tuple[Any, str]:
@@ -485,27 +520,27 @@ def build_athletes_profile_only_update(c, s, ef, ag, g, m, selected_code: str | 
 
 
 def update_ath_dist(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_age_height_distribution(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "age_box", height=275)
+    return plot_age_height_distribution(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "age_box", height=None)
 
 
 def update_ath_parity(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_gender_parity_audit(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "roles", height=265)
+    return plot_gender_parity_audit(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "roles", height=None)
 
 
 def update_ath_driver(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_medallist_drivers(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "lift", height=265)
+    return plot_medallist_drivers(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "lift", height=None)
 
 
 def update_sp_dom(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_sport_dominance(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "open", height=275)
+    return plot_sport_dominance(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "open", height=None)
 
 
 def update_sp_team(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_team_ecosystem(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "rosters", height=275)
+    return plot_team_ecosystem(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "rosters", height=None)
 
 
 def update_sp_irm(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_irm_and_outcomes(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "by_sport", height=265)
+    return plot_irm_and_outcomes(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "by_sport", height=None)
 
 
 def update_sp_results(c, s, ef, ag, g, m, stage_filter: str) -> str:
@@ -513,19 +548,19 @@ def update_sp_results(c, s, ef, ag, g, m, stage_filter: str) -> str:
 
 
 def update_sch_map(c, s, ef, ag, g, m, region: str) -> go.Figure:
-    return plot_venue_map(_get_cached_filtered(c, s, ef, ag, g, m), region_view=region or "paris", height=275)
+    return plot_venue_map(_get_cached_filtered(c, s, ef, ag, g, m), region_view=region or "paris", height=None)
 
 
 def update_sch_gantt(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_schedule_gantt(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "spans", height=275)
+    return plot_schedule_gantt(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "spans", height=None)
 
 
 def update_sch_heat(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_schedule_load_heatmap(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "all", height=265)
+    return plot_schedule_load_heatmap(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "all", height=None)
 
 
 def update_sch_ops(c, s, ef, ag, g, m, mode: str) -> go.Figure:
-    return plot_venue_load_or_cancellations(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "venues", height=265)
+    return plot_venue_load_or_cancellations(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "venues", height=None)
 
 
 def build_slicers_bar(filter_options: dict[str, Any]) -> dict[str, Any]:
@@ -615,7 +650,7 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             )
             top_bar_plot = gr.Plot(
                 value=plot_top_countries_medals(
-                    initial_filtered, top_n=10, sort_by="olympic", height=550
+                    initial_filtered, top_n=10, sort_by="olympic", height=None
                 ),
                 show_label=False,
                 container=False,
@@ -630,7 +665,7 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
                 )
                 top_right_plot = gr.Plot(
                     value=plot_daily_medals_or_format(
-                        initial_filtered, mode="daily", height=265
+                        initial_filtered, mode="daily", height=None
                     ),
                     show_label=False,
                     container=False,
@@ -645,7 +680,7 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
                     )
                     donut_plot = gr.Plot(
                         value=plot_medal_distribution_donut(
-                            initial_filtered, mode="tier", height=260
+                            initial_filtered, mode="tier", height=None
                         ),
                         show_label=False,
                         container=False,
@@ -736,7 +771,7 @@ def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             with gr.Row(elem_classes=["ath-search-row"]):
                 search_query = gr.Textbox(
                     value="",
-                    placeholder="Search name, NOC, sport…",
+                    placeholder="Search athlete, NOC…",
                     show_label=False,
                     container=False,
                     elem_classes=["ath-search-box"],
@@ -765,7 +800,7 @@ def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             )
             dist_plot = gr.Plot(
                 value=plot_age_height_distribution(
-                    initial_filtered, mode="age_box", height=275
+                    initial_filtered, mode="age_box", height=None
                 ),
                 show_label=False,
                 container=False,
@@ -780,7 +815,7 @@ def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             )
             parity_plot = gr.Plot(
                 value=plot_gender_parity_audit(
-                    initial_filtered, mode="roles", height=265
+                    initial_filtered, mode="roles", height=None
                 ),
                 show_label=False,
                 container=False,
@@ -793,7 +828,7 @@ def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             )
             driver_plot = gr.Plot(
                 value=plot_medallist_drivers(
-                    initial_filtered, mode="lift", height=265
+                    initial_filtered, mode="lift", height=None
                 ),
                 show_label=False,
                 container=False,
