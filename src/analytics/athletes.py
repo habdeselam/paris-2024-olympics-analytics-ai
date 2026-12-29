@@ -1,4 +1,4 @@
-"""Tab 3 Athletes, Parity & Profiles — Profile Card, Distributions, Parity Audit & ML Drivers."""
+"""Tab 3 Athletes, Parity & Profiles — Sleek Dossier + A/B Compare, Distributions, Parity & Sorted Lift."""
 
 import html
 from typing import Any
@@ -17,27 +17,15 @@ from src.ui.chart_theme import (
 _FONT_FAMILY = PLOTLY_FONT_FAMILY
 
 
-def _chart_title(headline: str) -> dict[str, Any]:
-    return dict(
-        text=f"<b>{headline}</b>",
-        x=0.01,
-        xanchor="left",
-        y=0.96,
-        yanchor="top",
-        font=dict(size=11.5, color=PARIS_PALETTE["navy"], family=_FONT_FAMILY),
-    )
-
-
 def _empty_figure(
     headline: str,
-    height: int | None = 176,
+    height: int | None = 320,
     message: str = "No data matches current filters",
 ) -> go.Figure:
     return make_empty_figure(headline, height=height, message=message)
 
 
 def _clean_text(val: Any) -> str:
-    """Convert optional pandas scalar to trimmed string, returning '' for NA/null/nan."""
     if val is None or pd.isna(val):
         return ""
     s = str(val).strip()
@@ -47,7 +35,6 @@ def _clean_text(val: Any) -> str:
 
 
 def _active_medallist_mask(filtered: dict[str, Any]) -> pd.Series:
-    """Return boolean Series aligned to filtered['athletes'] reflecting active slicers."""
     ath = filtered["athletes"]
     if ath.empty:
         return pd.Series(dtype=bool, index=ath.index)
@@ -60,14 +47,12 @@ def _active_medallist_mask(filtered: dict[str, Any]) -> pd.Series:
         or af.get("is_age_filtered")
     ):
         am = filtered["athlete_medals"]
-        medal_codes = (
-            set(am["athlete_code"].astype(str).unique()) if not am.empty else set()
-        )
+        medal_codes = set(am["athlete_code"].astype(str).unique()) if not am.empty else set()
         return ath["code"].astype(str).isin(medal_codes)
     return ath["is_medallist"].fillna(False).astype(bool)
 
 
-def _short_sport(name: str, max_len: int = 16) -> str:
+def _short_sport(name: str, max_len: int = 20) -> str:
     s = (
         str(name)
         .replace("Artistic Gymnastics", "Art. Gymn.")
@@ -79,59 +64,53 @@ def _short_sport(name: str, max_len: int = 16) -> str:
         .replace("Cycling BMX Racing", "BMX Racing")
         .replace("Cycling BMX Freestyle", "BMX Free.")
         .replace("Modern Pentathlon", "Mod. Pent.")
-        .replace("Equestrian", "Equestrian")
     )
     return s if len(s) <= max_len else s[: max_len - 1].rstrip() + "…"
 
 
 def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
-    """Compute 5 KPI cards for Athletes, Parity & Profiles."""
+    """Compute 5 crisp KPI cards for Athletes, Parity & Profiles."""
     ath = filtered["athletes"]
     co = filtered["coaches"]
     to = filtered["technical_officials"]
 
     n_ath = int(len(ath))
-    # 1. Athletes
     if n_ath > 0:
         fem_pct = float((ath["gender"] == "Female").mean() * 100.0)
         med_age = ath["age"].median()
-        age_txt = f"Med {med_age:.1f}y" if pd.notna(med_age) else "Age N/A"
-        ath_sub = f"{fem_pct:.1f}% fem · {age_txt}"
+        age_txt = f"Median {med_age:.1f} yrs" if pd.notna(med_age) else "Age N/A"
+        ath_sub = f"{fem_pct:.1f}% female · {age_txt}"
         ath_chip, ath_tone = f"{fem_pct:.1f}% F", "teal"
     else:
         ath_sub = "No matching athletes"
         ath_chip, ath_tone = "—", "neutral"
 
-    # 2. Coach / Official Parity
     n_co, n_to = int(len(co)), int(len(to))
     co_str = f"{float((co['gender'] == 'Female').mean() * 100.0):.1f}%" if n_co > 0 else "—"
     to_str = f"{float((to['gender'] == 'Female').mean() * 100.0):.1f}%" if n_to > 0 else "—"
     parity_val = f"{co_str} / {to_str}"
-    parity_sub = f"Coaches ({n_co:,}) · Off. ({n_to:,})"
+    parity_sub = f"Coaches ({n_co:,}) vs Officials ({n_to:,})"
     parity_chip, parity_tone = f"{n_co + n_to:,} staff", "neutral"
 
-    # 3. Age Span
     if n_ath > 0 and ath["age"].notna().any():
         min_age = float(ath["age"].min())
         max_age = float(ath["age"].max())
         age_ext = int(ath["is_age_extreme"].fillna(False).astype(bool).sum())
-        span_val = f"{min_age:.0f}–{max_age:.0f}y"
-        span_sub = f"{age_ext:,} extremes (|z|≥2.5)"
-        span_chip, span_tone = f"{age_ext:,} ext.", "alert" if age_ext > 0 else "neutral"
+        span_val = f"{min_age:.0f}–{max_age:.0f} yrs"
+        span_sub = f"{age_ext:,} statistical outliers (|z| ≥ 2.5)"
+        span_chip, span_tone = f"{age_ext:,} outliers", "alert" if age_ext > 0 else "neutral"
     else:
         span_val = "—"
         span_sub = "No age observations"
         span_chip, span_tone = "—", "neutral"
 
-    # 4. Height Coverage
     if n_ath > 0:
         h_valid = ath["height_cm"].dropna()
         n_h = int(len(h_valid))
         h_cov = n_h / n_ath * 100.0
-        h_ext = int(ath["is_height_extreme"].fillna(False).astype(bool).sum())
-        med_h_txt = f"Med {float(h_valid.median()):.0f}cm" if n_h > 0 else "No values"
+        med_h_txt = f"Median {float(h_valid.median()):.0f} cm" if n_h > 0 else "No values"
         h_val = f"{h_cov:.1f}%"
-        h_sub = f"{n_h:,} valid · {med_h_txt}"
+        h_sub = f"{n_h:,} reported · {med_h_txt}"
         h_chip, h_tone = f"{n_h:,} valid", "teal" if h_cov >= 70 else "neutral"
     else:
         h_cov = 0.0
@@ -139,7 +118,6 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
         h_sub = "No matching athletes"
         h_chip, h_tone = "—", "neutral"
 
-    # 5. Medallist Lift
     if n_ath > 0:
         is_med = _active_medallist_mask(filtered)
         med_df = ath[is_med]
@@ -151,7 +129,7 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
             non_ev = float(non_df["num_events"].fillna(0).mean())
             diff_pp = med_team_pct - non_team_pct
             lift_val = f"{med_team_pct:.0f}% Team"
-            lift_sub = f"vs {non_team_pct:.0f}% · {med_ev:.1f} vs {non_ev:.1f} ev"
+            lift_sub = f"vs {non_team_pct:.0f}% non-med · {med_ev:.1f} vs {non_ev:.1f} events"
             lift_chip, lift_tone = f"{diff_pp:+.0f}pp", "gold" if diff_pp > 0 else "neutral"
         elif not med_df.empty:
             med_team_pct = float(med_df["is_team_athlete"].fillna(False).astype(bool).mean() * 100.0)
@@ -169,10 +147,10 @@ def compute_athletes_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
 
     return [
         {"key": "athletes", "title": "Athletes", "value": n_ath, "value_fmt": f"{n_ath:,}", "subtitle": ath_sub, "chip": ath_chip, "chip_tone": ath_tone},
-        {"key": "countries", "title": "Staff Parity (F%)", "value": n_co + n_to, "value_fmt": parity_val, "subtitle": parity_sub, "chip": parity_chip, "chip_tone": parity_tone},
+        {"key": "countries", "title": "Staff Parity (Female %)", "value": n_co + n_to, "value_fmt": parity_val, "subtitle": parity_sub, "chip": parity_chip, "chip_tone": parity_tone},
         {"key": "medals", "title": "Age Span", "value": n_ath, "value_fmt": span_val, "subtitle": span_sub, "chip": span_chip, "chip_tone": span_tone},
         {"key": "sports", "title": "Height Coverage", "value": h_cov, "value_fmt": h_val, "subtitle": h_sub, "chip": h_chip, "chip_tone": h_tone},
-        {"key": "events", "title": "Medallist Lift", "value": n_ath, "value_fmt": lift_val, "subtitle": lift_sub, "chip": lift_chip, "chip_tone": lift_tone},
+        {"key": "events", "title": "Medallist Team Lift", "value": n_ath, "value_fmt": lift_val, "subtitle": lift_sub, "chip": lift_chip, "chip_tone": lift_tone},
     ]
 
 
@@ -216,8 +194,7 @@ def get_athlete_choices(
         noc = _clean_text(row.country_code)
         tm = int(row.total_medals) if pd.notna(row.total_medals) else 0
         star = f" ★{tm}" if tm > 0 else ""
-        short_name = name if len(name) <= 18 else name[:17].rstrip() + "…"
-        label = f"{short_name} ({noc}){star}"
+        label = f"{name} ({noc}){star}"
         choices.append((label, str(row.code)))
     return choices
 
@@ -231,18 +208,66 @@ def _initials_from_name(name: str) -> str:
     return (tokens[0][0] + tokens[-1][0]).upper()
 
 
+def _medal_pill_summary(r: pd.Series) -> str:
+    g = int(r.get("gold_count", 0) or 0)
+    s = int(r.get("silver_count", 0) or 0)
+    b = int(r.get("bronze_count", 0) or 0)
+    tot_m = int(r.get("total_medals", 0) or 0)
+    if tot_m > 0:
+        parts = []
+        if g > 0:
+            parts.append(f'<span class="m-pill m-g">{g}G</span>')
+        if s > 0:
+            parts.append(f'<span class="m-pill m-s">{s}S</span>')
+        if b > 0:
+            parts.append(f'<span class="m-pill m-b">{b}B</span>')
+        return f'<div class="ath-medals">{"".join(parts)}</div>'
+    best_rank = r.get("best_rank")
+    if pd.notna(best_rank):
+        return f'<div class="ath-rank-badge">Best #{int(best_rank)}</div>'
+    return '<span class="cell-muted">—</span>'
+
+
+def _extract_dossier_summary(r: pd.Series) -> dict[str, Any]:
+    name = _clean_text(r.get("name_tv")) or _clean_text(r.get("name")) or "Unknown Athlete"
+    noc = _clean_text(r.get("country_code"))
+    country = _clean_text(r.get("country"))
+    sport = _clean_text(r.get("primary_discipline"))
+    gender = _clean_text(r.get("gender"))
+    age_val = r.get("age")
+    age_txt = f"{float(age_val):.1f} yrs" if pd.notna(age_val) else "—"
+    h_val = r.get("height_cm")
+    h_txt = f"{float(h_val):.0f} cm" if pd.notna(h_val) else "Not reported"
+    events_raw = _clean_text(r.get("events"))
+    ev_list = [e.strip() for e in events_raw.split(" | ") if e.strip()] if events_raw else []
+    coach_txt = _clean_text(r.get("coach")) or "—"
+    origin = _clean_text(r.get("birth_country")) or country or "—"
+    return {
+        "name": name,
+        "noc": noc,
+        "country": country,
+        "sport": sport,
+        "gender": gender,
+        "age_txt": age_txt,
+        "h_txt": h_txt,
+        "events_count": len(ev_list),
+        "events_list": ev_list,
+        "coach": coach_txt,
+        "origin": origin,
+        "is_team": bool(r.get("is_team_athlete", False)) if pd.notna(r.get("is_team_athlete")) else False,
+        "is_migrant": bool(r.get("is_migrant_birth", False)) if pd.notna(r.get("is_migrant_birth")) else False,
+    }
+
+
 def render_athlete_profile_card_html(
     filtered: dict[str, Any],
     athlete_code: str | None = None,
+    compare_code: str | None = None,
 ) -> str:
-    """Render editorial Athlete Profile Card with zero NaN clutter and z-score outlier badges."""
+    """Render sleek dossier-style Athlete Profile Card with optional A-vs-B comparison."""
     ath = filtered["athletes"]
     if ath.empty:
-        return (
-            '<div class="ath-card">'
-            '<div class="ath-empty">No athletes match the current filter selection.</div>'
-            "</div>"
-        )
+        return '<div class="table-empty">No athletes match the current filter selection.</div>'
 
     row_df = pd.DataFrame()
     if athlete_code:
@@ -254,140 +279,103 @@ def render_athlete_profile_card_html(
         ).head(1)
     r = row_df.iloc[0]
 
-    display_name = _clean_text(r.get("name_tv")) or _clean_text(r.get("name")) or "Unknown Athlete"
-    noc = _clean_text(r.get("country_code"))
-    country = _clean_text(r.get("country"))
+    # Optional Athlete A vs B side-by-side comparison mode
+    if compare_code and str(compare_code) != "NONE" and str(compare_code) != str(r.get("code")):
+        comp_df = ath[ath["code"].astype(str) == str(compare_code)]
+        if not comp_df.empty:
+            rb = comp_df.iloc[0]
+            a = _extract_dossier_summary(r)
+            b = _extract_dossier_summary(rb)
+            compare_rows = [
+                ("Country", f"{a['country']} ({a['noc']})", f"{b['country']} ({b['noc']})"),
+                ("Sport", a["sport"], b["sport"]),
+                ("Age", a["age_txt"], b["age_txt"]),
+                ("Height", a["h_txt"], b["h_txt"]),
+                ("Events Entered", str(a["events_count"]), str(b["events_count"])),
+                ("Team / Relay", "Yes" if a["is_team"] else "Individual", "Yes" if b["is_team"] else "Individual"),
+                ("Birth Country", a["origin"], b["origin"]),
+            ]
+            tr_html = "".join(
+                f"<tr><td class='cell-muted'>{html.escape(lbl)}</td>"
+                f"<td style='font-weight:600;color:#0F766E;'>{html.escape(va)}</td>"
+                f"<td style='font-weight:600;color:#92400E;'>{html.escape(vb)}</td></tr>"
+                for lbl, va, vb in compare_rows
+            )
+            return (
+                '<div class="ath-dossier">'
+                '<div class="exec-table-scroll" style="max-height:320px;">'
+                '<table class="exec-table">'
+                f'<thead><tr><th>Metric</th><th style="color:#0F766E;">{html.escape(a["name"])}</th>'
+                f'<th style="color:#92400E;">{html.escape(b["name"])}</th></tr></thead>'
+                '<tbody>'
+                f"<tr><td class='cell-muted'>Paris 2024 Medals</td><td>{_medal_pill_summary(r)}</td><td>{_medal_pill_summary(rb)}</td></tr>"
+                f"{tr_html}"
+                "</tbody></table></div></div>"
+            )
+
+    info = _extract_dossier_summary(r)
     continent = _clean_text(r.get("continent"))
-    gender = _clean_text(r.get("gender"))
-    age_val = r.get("age")
-    age_txt = f"{float(age_val):.1f} yrs" if pd.notna(age_val) else ""
-    sub_parts = [p for p in [f"{country} ({noc})" if noc else country, gender, age_txt] if p]
     avatar_bg = CONTINENT_COLORS.get(continent, PARIS_PALETTE["teal"])
-    initials = html.escape(_initials_from_name(display_name))
+    initials = html.escape(_initials_from_name(info["name"]))
+    sub_line = " · ".join(p for p in [f"{info['country']} ({info['noc']})" if info["noc"] else info["country"], info["sport"], info["gender"], info["age_txt"]] if p and p != "—")
 
-    # Right-aligned medals or best rank badge
-    g = int(r.get("gold_count", 0) or 0)
-    s = int(r.get("silver_count", 0) or 0)
-    b = int(r.get("bronze_count", 0) or 0)
-    tot_m = int(r.get("total_medals", 0) or 0)
-    best_rank = r.get("best_rank")
-    if tot_m > 0:
-        medal_badges = []
-        if g > 0:
-            medal_badges.append(f'<span class="m-pill m-g">{g}G</span>')
-        if s > 0:
-            medal_badges.append(f'<span class="m-pill m-s">{s}S</span>')
-        if b > 0:
-            medal_badges.append(f'<span class="m-pill m-b">{b}B</span>')
-        right_badge = f'<div class="ath-medals">{"".join(medal_badges)}</div>'
-    elif pd.notna(best_rank):
-        right_badge = f'<div class="ath-rank-badge">Best #{int(best_rank)}</div>'
-    else:
-        right_badge = ""
-
-    # Context / outlier pills
     pills: list[str] = []
     if bool(r.get("is_age_extreme", False)) if pd.notna(r.get("is_age_extreme")) else False:
         az = r.get("age_zscore_in_sport")
-        z_txt = f" (z={float(az):+.1f})" if pd.notna(az) else ""
-        pills.append(f'<span class="ath-pill ath-pill-warn">Age Extreme{z_txt}</span>')
+        pills.append(f'<span class="ath-pill ath-pill-warn">Age Outlier ({float(az):+.1f}&sigma;)</span>' if pd.notna(az) else '<span class="ath-pill ath-pill-warn">Age Outlier</span>')
     if bool(r.get("is_height_extreme", False)) if pd.notna(r.get("is_height_extreme")) else False:
         hz = r.get("height_zscore_in_sport")
-        z_txt = f" (z={float(hz):+.1f})" if pd.notna(hz) else ""
-        pills.append(f'<span class="ath-pill ath-pill-warn">Height Extreme{z_txt}</span>')
-    if bool(r.get("is_migrant_birth", False)) if pd.notna(r.get("is_migrant_birth")) else False:
+        pills.append(f'<span class="ath-pill ath-pill-warn">Height Outlier ({float(hz):+.1f}&sigma;)</span>' if pd.notna(hz) else '<span class="ath-pill ath-pill-warn">Height Outlier</span>')
+    if info["is_migrant"]:
         pills.append('<span class="ath-pill ath-pill-teal">Foreign-Born</span>')
-    if bool(r.get("is_team_athlete", False)) if pd.notna(r.get("is_team_athlete")) else False:
-        pills.append('<span class="ath-pill ath-pill-slate">Team Athlete</span>')
+    if info["is_team"]:
+        pills.append('<span class="ath-pill ath-pill-slate">Team &amp; Relay</span>')
+
+    # Clean event pills (max 3 + overflow badge)
+    for ev in info["events_list"][:3]:
+        pills.append(f'<span class="ath-pill ath-pill-slate" title="{html.escape(ev)}">{html.escape(ev)}</span>')
+    if len(info["events_list"]) > 3:
+        extra_titles = ", ".join(info["events_list"][3:])
+        pills.append(f'<span class="ath-pill ath-pill-slate" title="{html.escape(extra_titles)}">+{len(info["events_list"]) - 3} more</span>')
     pills_html = f'<div class="ath-pills">{"".join(pills)}</div>' if pills else ""
 
-    # 2-column metadata grid (strictly omit empty/NaN values)
-    fields: list[tuple[str, str]] = []
-    disc_txt = _clean_text(r.get("primary_discipline"))
-    if disc_txt:
-        fields.append(("Discipline", disc_txt))
-
-    events_raw = _clean_text(r.get("events"))
-    if events_raw:
-        ev_list = [e.strip() for e in events_raw.split(" | ") if e.strip()]
-        if len(ev_list) > 3:
-            ev_fmt = ", ".join(ev_list[:3]) + f" +{len(ev_list) - 3}"
-        else:
-            ev_fmt = ", ".join(ev_list)
-        fields.append(("Events", ev_fmt))
-
-    h_val = r.get("height_cm")
-    if pd.notna(h_val):
-        hz = r.get("height_zscore_in_sport")
-        h_str = f"{float(h_val):.0f} cm (z={float(hz):+.1f})" if pd.notna(hz) else f"{float(h_val):.0f} cm"
-        fields.append(("Height", h_str))
-
-    w_val = r.get("weight_kg")
-    if pd.notna(w_val):
-        fields.append(("Weight", f"{float(w_val):.0f} kg"))
-
-    coach_txt = _clean_text(r.get("coach"))
-    if coach_txt:
-        fields.append(("Coach", coach_txt[:62] + ("…" if len(coach_txt) > 62 else "")))
-
-    bp = ", ".join(p for p in [_clean_text(r.get("birth_place")).title(), _clean_text(r.get("birth_country"))] if p)
-    if bp:
-        fields.append(("Birthplace", bp))
-
-    res_txt = ", ".join(p for p in [_clean_text(r.get("residence_place")).title(), _clean_text(r.get("residence_country"))] if p)
-    if res_txt:
-        fields.append(("Residence", res_txt))
-
-    lang_txt = _clean_text(r.get("lang"))
-    if lang_txt:
-        fields.append(("Languages", lang_txt[:48] + ("…" if len(lang_txt) > 48 else "")))
-
-    occ_edu = " · ".join(
-        p for p in [_clean_text(r.get("occupation")), _clean_text(r.get("education"))] if p
-    )
-    if occ_edu:
-        fields.append(("Background", occ_edu[:64] + ("…" if len(occ_edu) > 64 else "")))
-
-    grid_items = "".join(
-        f'<div class="ath-meta-item">'
-        f'<div class="ath-meta-lbl">{html.escape(k)}</div>'
-        f'<div class="ath-meta-val" title="{html.escape(v)}">{html.escape(v)}</div>'
+    # Clean 4-tile highlight strip (sleek, unclipped, no database dump!)
+    coach_short = info["coach"].split("(")[0].strip() if info["coach"] != "—" else "Not listed"
+    stat_tiles = [
+        ("Height", info["h_txt"]),
+        ("Events Entered", str(info["events_count"]) if info["events_count"] else "—"),
+        ("Head Coach", coach_short),
+        ("Birth Country", info["origin"]),
+    ]
+    tiles_html = "".join(
+        f'<div class="ath-stat-tile">'
+        f'<div class="ath-stat-lbl">{html.escape(k)}</div>'
+        f'<div class="ath-stat-val">{html.escape(v)}</div>'
         f"</div>"
-        for k, v in fields[:8]
+        for k, v in stat_tiles
     )
 
-    # Optional bio snippet
     bio_html = ""
-    for col, lbl in (
-        ("philosophy", "Quote"),
-        ("reason", "Path to Sport"),
-        ("sporting_relatives", "Family"),
-        ("hobbies", "Interests"),
-        ("hero", "Hero"),
-    ):
+    for col, lbl in (("philosophy", "Quote"), ("reason", "Path to Sport"), ("hobbies", "Off the Field"), ("hero", "Role Model")):
         txt = _clean_text(r.get(col))
         if txt:
-            if len(txt) > 220:
-                txt = txt[:217].rstrip() + "…"
-            bio_html = (
-                f'<div class="ath-bio">'
-                f'<span class="ath-bio-lbl">{lbl}:</span> {html.escape(txt)}'
-                f"</div>"
-            )
+            if len(txt) > 200:
+                txt = txt[:197].rstrip() + "…"
+            bio_html = f'<div class="ath-bio"><span class="ath-bio-lbl">{lbl}:</span> {html.escape(txt)}</div>'
             break
 
     return (
-        '<div class="ath-card">'
-        '<div class="ath-head">'
+        '<div class="ath-dossier">'
+        '<div class="ath-dossier-hero">'
         f'<div class="ath-avatar" style="background:{avatar_bg};">{initials}</div>'
         '<div class="ath-id">'
-        f'<div class="ath-name">{html.escape(display_name)}</div>'
-        f'<div class="ath-sub">{html.escape(" · ".join(sub_parts))}</div>'
+        f'<div class="ath-name">{html.escape(info["name"])}</div>'
+        f'<div class="ath-sub">{html.escape(sub_line)}</div>'
         "</div>"
-        f"{right_badge}"
+        f"{_medal_pill_summary(r)}"
         "</div>"
+        f'<div class="ath-stat-strip">{tiles_html}</div>'
         f"{pills_html}"
-        f'<div class="ath-meta-grid">{grid_items}</div>'
         f"{bio_html}"
         "</div>"
     )
@@ -396,31 +384,26 @@ def render_athlete_profile_card_html(
 def plot_age_height_distribution(
     filtered: dict[str, Any],
     mode: str = "age_box",
-    height: int = 275,
+    height: int | None = 360,
 ) -> go.Figure:
-    """Sport-level Age (Box/Violin) or Height (Box, with reporting coverage) distributions."""
+    """Sport-level Age (Box/Violin) or Height (cm) distributions with clear IQR/median labels."""
     ath = filtered["athletes"]
     mode = mode if mode in ("age_box", "age_violin", "height_box") else "age_box"
     if ath.empty:
-        title = "Height (cm) by Sport" if mode == "height_box" else "Age by Sport"
-        return _empty_figure(title, height=height)
+        return _empty_figure("Height (cm) by Sport" if mode == "height_box" else "Age by Sport", height=height)
 
     if mode == "height_box":
         valid = ath[ath["height_cm"].notna()].copy()
         cov = (len(valid) / len(ath) * 100.0) if len(ath) > 0 else 0.0
-        title = f"Height (cm) by Sport · {cov:.0f}% reported"
         if valid.empty:
-            return _empty_figure(title, height=height, message="No height records in selection")
+            return _empty_figure("Height (cm) by Sport", height=height, message="No height records in selection")
         counts = valid["primary_discipline"].value_counts()
         top_sports = counts.head(10).index.tolist()
         sub = valid[valid["primary_discipline"].isin(top_sports)].copy()
-        order = (
-            sub.groupby("primary_discipline")["height_cm"]
-            .median()
-            .sort_values(ascending=True)
-            .index.tolist()
-        )
+        order = sub.groupby("primary_discipline")["height_cm"].median().sort_values(ascending=True).index.tolist()
         global_med = float(valid["height_cm"].median())
+        q1 = float(valid["height_cm"].quantile(0.25))
+        q3 = float(valid["height_cm"].quantile(0.75))
 
         fig = go.Figure()
         for sp in order:
@@ -431,52 +414,39 @@ def plot_age_height_distribution(
                     name=_short_sport(sp),
                     orientation="h",
                     boxpoints="outliers",
-                    marker=dict(color=PARIS_PALETTE["navy"], size=3),
-                    line=dict(width=1.2),
-                    fillcolor="rgba(30, 41, 59, 0.22)",
+                    marker=dict(color=PARIS_PALETTE["navy"], size=3.5),
+                    line=dict(width=1.25),
+                    fillcolor="rgba(15, 23, 42, 0.14)",
                     showlegend=False,
-                    hovertemplate=(
-                        f"<b>{sp}</b> (n={len(vals):,})<br>"
-                        "Height: %{x:.0f} cm<extra></extra>"
-                    ),
+                    hovertemplate=f"<b>{sp}</b> (n={len(vals):,})<br>Height: %{{x:.0f}} cm<extra></extra>",
                 )
             )
         fig.add_vline(
             x=global_med,
-            line_width=1,
+            line_width=1.2,
             line_dash="dot",
-            line_color="#94A3B8",
-            annotation_text=f"Med {global_med:.0f}",
+            line_color="#64748B",
+            annotation_text=f"Median {global_med:.0f} cm",
             annotation_position="top",
-            annotation_font=dict(size=8.0, color="#64748B"),
+            annotation_font=dict(size=9.5, color="#334155"),
         )
         fig.add_annotation(
-            text=f"{cov:.0f}% reported",
-            x=0.99,
-            y=0.02,
-            xref="paper",
-            yref="paper",
-            showarrow=False,
-            xanchor="right",
-            yanchor="bottom",
-            font=dict(size=8.0, color="#64748B"),
+            text=f"IQR: {q1:.0f}–{q3:.0f} cm · {cov:.0f}% reported",
+            x=0.99, y=0.02, xref="paper", yref="paper", showarrow=False,
+            xanchor="right", yanchor="bottom",
+            bgcolor="rgba(255,255,255,0.88)", borderpad=3,
+            font=dict(size=9.5, color="#475569"),
         )
         apply_editorial_layout(
             fig,
             height=height,
-            margin=dict(l=6, r=14, t=22, b=22),
+            margin=dict(l=8, r=18, t=30, b=30),
             xaxis=dict(
-                title="",
-                gridcolor="#EDF2F7",
-                zeroline=False,
-                ticksuffix=" cm",
-                tickfont=dict(size=9.5, color="#64748B"),
+                title=dict(text="Height (cm)", font=dict(size=10.5, color="#64748B")),
+                gridcolor="#EDF2F7", zeroline=False, ticksuffix=" cm",
+                tickfont=dict(size=10, color="#64748B"),
             ),
-            yaxis=dict(
-                showgrid=False,
-                tickfont=dict(size=9.5, color="#1E293B"),
-                automargin=True,
-            ),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=[_short_sport(s) for s in order], tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
         )
         return fig
 
@@ -488,22 +458,16 @@ def plot_age_height_distribution(
     counts = valid["primary_discipline"].value_counts()
     big_sports = counts[counts >= 30]
     if len(big_sports) >= 10:
-        # Spread across youngest & oldest major disciplines for visual contrast
         med_all = valid[valid["primary_discipline"].isin(big_sports.index)].groupby("primary_discipline")["age"].median().sort_values()
-        chosen = list(med_all.head(5).index) + list(med_all.tail(5).index)
-        top_sports = list(dict.fromkeys(chosen))
+        top_sports = list(dict.fromkeys(list(med_all.head(5).index) + list(med_all.tail(5).index)))
     else:
         top_sports = counts.head(10).index.tolist()
 
     sub = valid[valid["primary_discipline"].isin(top_sports)].copy()
-    order = (
-        sub.groupby("primary_discipline")["age"]
-        .median()
-        .sort_values(ascending=True)
-        .index.tolist()
-    )
+    order = sub.groupby("primary_discipline")["age"].median().sort_values(ascending=True).index.tolist()
     global_med = float(valid["age"].median())
-    title = f"Age by Sport ({len(order)} Disciplines)"
+    q1 = float(valid["age"].quantile(0.25))
+    q3 = float(valid["age"].quantile(0.75))
 
     fig = go.Figure()
     for sp in order:
@@ -512,66 +476,49 @@ def plot_age_height_distribution(
         if mode == "age_violin" and len(vals) >= 4:
             fig.add_trace(
                 go.Violin(
-                    x=vals,
-                    name=label,
-                    orientation="h",
-                    side="both",
-                    box_visible=True,
-                    meanline_visible=True,
-                    points=False,
-                    line=dict(color=PARIS_PALETTE["teal"], width=1.1),
-                    fillcolor="rgba(15, 92, 110, 0.25)",
-                    showlegend=False,
-                    hovertemplate=(
-                        f"<b>{sp}</b> (n={len(vals):,})<br>"
-                        "Age: %{x:.1f} yrs<extra></extra>"
-                    ),
+                    x=vals, name=label, orientation="h", side="both",
+                    box_visible=True, meanline_visible=True, points=False,
+                    line=dict(color=PARIS_PALETTE["teal"], width=1.15),
+                    fillcolor="rgba(15, 118, 110, 0.22)", showlegend=False,
+                    hovertemplate=f"<b>{sp}</b> (n={len(vals):,})<br>Age: %{{x:.1f}} yrs<extra></extra>",
                 )
             )
         else:
             fig.add_trace(
                 go.Box(
-                    x=vals,
-                    name=label,
-                    orientation="h",
-                    boxmean=False,
-                    boxpoints="outliers",
-                    marker=dict(color=PARIS_PALETTE["teal"], size=3),
-                    line=dict(width=1.2),
-                    fillcolor="rgba(15, 92, 110, 0.22)",
-                    showlegend=False,
-                    hovertemplate=(
-                        f"<b>{sp}</b> (n={len(vals):,})<br>"
-                        "Age: %{x:.1f} yrs<extra></extra>"
-                    ),
+                    x=vals, name=label, orientation="h", boxmean=False, boxpoints="outliers",
+                    marker=dict(color=PARIS_PALETTE["teal"], size=3.5),
+                    line=dict(width=1.25), fillcolor="rgba(15, 118, 110, 0.20)", showlegend=False,
+                    hovertemplate=f"<b>{sp}</b> (n={len(vals):,})<br>Age: %{{x:.1f}} yrs<extra></extra>",
                 )
             )
 
     fig.add_vline(
         x=global_med,
-        line_width=1,
+        line_width=1.2,
         line_dash="dot",
-        line_color="#94A3B8",
-        annotation_text=f"Med {global_med:.1f}y",
+        line_color="#64748B",
+        annotation_text=f"Median {global_med:.1f} yrs",
         annotation_position="top",
-        annotation_font=dict(size=8.0, color="#64748B"),
+        annotation_font=dict(size=9.5, color="#334155"),
+    )
+    fig.add_annotation(
+        text=f"Overall IQR: {q1:.1f}–{q3:.1f} yrs",
+        x=0.99, y=0.02, xref="paper", yref="paper", showarrow=False,
+        xanchor="right", yanchor="bottom",
+        bgcolor="rgba(255,255,255,0.88)", borderpad=3,
+        font=dict(size=9.5, color="#475569"),
     )
     apply_editorial_layout(
         fig,
         height=height,
-        margin=dict(l=6, r=14, t=22, b=22),
+        margin=dict(l=8, r=18, t=30, b=30),
         xaxis=dict(
-            title="",
-            gridcolor="#EDF2F7",
-            zeroline=False,
-            ticksuffix="y",
-            tickfont=dict(size=9.5, color="#64748B"),
+            title=dict(text="Age (years)", font=dict(size=10.5, color="#64748B")),
+            gridcolor="#EDF2F7", zeroline=False, ticksuffix="y",
+            tickfont=dict(size=10, color="#64748B"),
         ),
-        yaxis=dict(
-            showgrid=False,
-            tickfont=dict(size=9.5, color="#1E293B"),
-            automargin=True,
-        ),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=[_short_sport(s) for s in order], tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
     )
     return fig
 
@@ -579,9 +526,9 @@ def plot_age_height_distribution(
 def plot_gender_parity_audit(
     filtered: dict[str, Any],
     mode: str = "roles",
-    height: int = 265,
+    height: int | None = 340,
 ) -> go.Figure:
-    """True Gender Parity: Athletes vs. Technical Officials vs. Coaches, or widest gaps by sport."""
+    """Gender parity across Athletes vs Coaches vs Officials, or widest sport gaps (0–100%)."""
     mode = "by_sport" if mode == "by_sport" else "roles"
 
     if mode == "by_sport":
@@ -597,19 +544,15 @@ def plot_gender_parity_audit(
             grp = big
         grp["fem_pct"] = grp["female"] / grp["total"] * 100.0
         grp["gap"] = (grp["fem_pct"] - 50.0).abs()
-        top = grp.sort_values(["gap", "total"], ascending=[False, False]).head(8)
-        top = top.sort_values("fem_pct", ascending=True)
+        top = grp.sort_values(["gap", "total"], ascending=[False, False]).head(8).sort_values("fem_pct", ascending=True)
         if top.empty:
             return _empty_figure("Widest Gender Gaps by Sport", height=height)
 
         y_labels = [_short_sport(sp) for sp in top["primary_discipline"]]
-        colors = [
-            PARIS_PALETTE["teal"] if pct >= 50 else "#64748B"
-            for pct in top["fem_pct"]
-        ]
+        colors = [PARIS_PALETTE["teal"] if pct >= 50 else "#64748B" for pct in top["fem_pct"]]
         pct_vals = top["fem_pct"].round(1).tolist()
-        t_pos = ["inside" if 40.0 <= p <= 58.0 else "outside" for p in pct_vals]
-        t_colors = ["#FFFFFF" if 40.0 <= p <= 58.0 else "#1E293B" for p in pct_vals]
+        t_pos = ["inside" if p >= 18.0 else "outside" for p in pct_vals]
+        t_colors = ["#FFFFFF" if p >= 18.0 else "#0F172A" for p in pct_vals]
         fig = go.Figure(
             go.Bar(
                 y=y_labels,
@@ -619,32 +562,31 @@ def plot_gender_parity_audit(
                 text=[f"{p:.0f}%" for p in pct_vals],
                 textposition=t_pos,
                 insidetextanchor="end",
-                textfont=dict(size=8.3, color=t_colors),
+                cliponaxis=False,
+                textfont=dict(size=9.5, color=t_colors),
                 customdata=list(zip(top["primary_discipline"], top["female"], top["total"])),
-                hovertemplate=(
-                    "<b>%{customdata[0]}</b><br>"
-                    "Female: %{x:.1f}% (%{customdata[1]:,} of %{customdata[2]:,})"
-                    "<extra></extra>"
-                ),
+                hovertemplate="<b>%{customdata[0]}</b><br>Female: %{x:.1f}% (%{customdata[1]:,} of %{customdata[2]:,})<extra></extra>",
             )
         )
-        fig.add_vline(x=50, layer="below", line_width=1.1, line_dash="dot", line_color="#B91C1C")
+        fig.add_vline(
+            x=50, layer="below", line_width=1.2, line_dash="dot", line_color="#B91C1C",
+            annotation_text="50% Parity", annotation_position="top", annotation_font=dict(size=9.5, color="#B91C1C"),
+        )
         apply_editorial_layout(
             fig,
             height=height,
-            margin=dict(l=6, r=16, t=12, b=22),
+            margin=dict(l=8, r=24, t=28, b=30),
             xaxis=dict(
-                range=[0, 120],
-                ticksuffix="%",
-                gridcolor="#EDF2F7",
-                zeroline=False,
-                tickfont=dict(size=9.5, color="#64748B"),
+                title=dict(text="Female Share (%)", font=dict(size=10.5, color="#64748B")),
+                range=[0, 108],
+                tickvals=[0, 20, 40, 60, 80, 100],
+                ticktext=["0%", "20%", "40%", "60%", "80%", "100%"],
+                gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=10, color="#64748B"),
             ),
-            yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
         )
         return fig
 
-    # Default: Athletes vs. Technical Officials vs. Coaches
     roles = [
         ("Coaches", filtered["coaches"]),
         ("Tech. Officials", filtered["technical_officials"]),
@@ -672,59 +614,44 @@ def plot_gender_parity_audit(
     fig = go.Figure()
     fig.add_trace(
         go.Bar(
-            name="Female",
-            y=labels,
-            x=fem_pcts,
-            orientation="h",
+            name="Female", y=labels, x=fem_pcts, orientation="h",
             marker=dict(color=PARIS_PALETTE["teal"], line=dict(color="#FFFFFF", width=0.6)),
             text=[f"<b>{p:.1f}%</b>" for p in fem_pcts],
-            textposition="inside",
-            insidetextanchor="middle",
-            textfont=dict(size=9.5, color="#FFFFFF"),
+            textposition="inside", insidetextanchor="middle",
+            textfont=dict(size=10.5, color="#FFFFFF"),
             customdata=list(zip(fem_cnts, totals)),
             hovertemplate="<b>%{y}</b> — Female<br>%{x:.1f}% (%{customdata[0]:,} of %{customdata[1]:,})<extra></extra>",
         )
     )
     fig.add_trace(
         go.Bar(
-            name="Male",
-            y=labels,
-            x=male_pcts,
-            orientation="h",
+            name="Male", y=labels, x=male_pcts, orientation="h",
             marker=dict(color="#CBD5E1", line=dict(color="#FFFFFF", width=0.6)),
             text=[f"{p:.1f}%" for p in male_pcts],
-            textposition="inside",
-            insidetextanchor="middle",
-            textfont=dict(size=9, color="#1E293B"),
+            textposition="inside", insidetextanchor="middle",
+            textfont=dict(size=10.5, color="#0F172A"),
             customdata=list(zip(male_cnts, totals)),
             hovertemplate="<b>%{y}</b> — Male<br>%{x:.1f}% (%{customdata[0]:,} of %{customdata[1]:,})<extra></extra>",
         )
     )
     fig.add_vline(
-        x=50,
-        layer="below",
-        line_width=1.2,
-        line_dash="dot",
-        line_color="#B91C1C",
-        annotation_text="50% Parity",
-        annotation_position="top",
-        annotation_font=dict(size=7.9, color="#B91C1C"),
+        x=50, layer="below", line_width=1.3, line_dash="dot", line_color="#B91C1C",
+        annotation_text="50% Parity", annotation_position="top", annotation_font=dict(size=9.5, color="#B91C1C"),
     )
     apply_editorial_layout(
         fig,
         height=height,
         show_top_legend=True,
         barmode="stack",
-        bargap=0.32,
-        margin=dict(l=8, r=14, t=30, b=22),
+        bargap=0.34,
+        margin=dict(l=10, r=16, t=40, b=30),
         xaxis=dict(
             range=[0, 100],
-            ticksuffix="%",
-            gridcolor="#EDF2F7",
-            zeroline=False,
-            tickfont=dict(size=9.5, color="#64748B"),
+            tickvals=[0, 20, 40, 60, 80, 100],
+            ticktext=["0%", "20%", "40%", "60%", "80%", "100%"],
+            gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=10, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=10, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=labels, tickfont=dict(size=11, color="#0F172A"), automargin=True),
     )
     return fig
 
@@ -732,22 +659,18 @@ def plot_gender_parity_audit(
 def plot_medallist_drivers(
     filtered: dict[str, Any],
     mode: str = "lift",
-    height: int = 265,
+    height: int | None = 340,
 ) -> go.Figure:
-    """Medallist vs. Non-Medallist ML feature lift (%) or Medal conversion rate by Age Group."""
+    """Strictly sorted Medallist vs Non-Medallist feature lift (%) or Medal Rate by Age Group."""
     ath = filtered["athletes"]
     mode = "age_curve" if mode == "age_curve" else "lift"
     if ath.empty:
-        title = "Medal Rate by Age Group (%)" if mode == "age_curve" else "Medallist Lift vs. Non-Med. (%)"
-        return _empty_figure(title, height=height)
+        return _empty_figure("Medal Rate by Age Group (%)" if mode == "age_curve" else "Medallist Lift vs. Non-Med. (%)", height=height)
 
     is_med = _active_medallist_mask(filtered)
     if mode == "age_curve":
         work = ath.assign(_is_med=is_med)
-        grp = (
-            work.groupby("age_group", as_index=False)
-            .agg(athletes=("code", "size"), medallists=("_is_med", "sum"))
-        )
+        grp = work.groupby("age_group", as_index=False).agg(athletes=("code", "size"), medallists=("_is_med", "sum"))
         grp["age_group"] = grp["age_group"].astype(str)
         order = [g for g in ALL_AGE_GROUPS if g in set(grp["age_group"])]
         if not order:
@@ -757,46 +680,27 @@ def plot_medallist_drivers(
 
         fig = go.Figure(
             go.Bar(
-                x=grp["age_group"],
-                y=grp["rate"].round(1),
+                x=grp["age_group"], y=grp["rate"].round(1),
                 marker=dict(color=PARIS_PALETTE["gold"], line=dict(color="#FFFFFF", width=0.6)),
                 text=[f"{r:.1f}%" for r in grp["rate"]],
                 textposition="outside",
-                textfont=dict(size=8.6, color="#1E293B"),
+                textfont=dict(size=10, color="#0F172A"),
                 customdata=list(zip(grp["medallists"].astype(int), grp["athletes"].astype(int))),
-                hovertemplate=(
-                    "<b>Age %{x}</b><br>"
-                    "Medal rate: %{y:.1f}%<br>"
-                    "%{customdata[0]:,} medallists / %{customdata[1]:,} athletes"
-                    "<extra></extra>"
-                ),
+                hovertemplate="<b>Age %{x}</b><br>Medal rate: %{y:.1f}%<br>%{customdata[0]:,} medallists / %{customdata[1]:,} athletes<extra></extra>",
             )
         )
         max_r = float(grp["rate"].max()) if not grp.empty else 10.0
         apply_editorial_layout(
-            fig,
-            height=height,
-            margin=dict(l=34, r=12, t=14, b=24),
-            xaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B")),
-            yaxis=dict(
-                range=[0, max(max_r * 1.28, 5.0)],
-                ticksuffix="%",
-                gridcolor="#EDF2F7",
-                zeroline=False,
-                tickfont=dict(size=9.5, color="#64748B"),
-            ),
+            fig, height=height, margin=dict(l=44, r=14, t=22, b=30),
+            xaxis=dict(title=dict(text="Age Group", font=dict(size=10.5, color="#64748B")), showgrid=False, tickfont=dict(size=10.5, color="#0F172A")),
+            yaxis=dict(title=dict(text="Medal Conversion (%)", font=dict(size=10.5, color="#64748B")), range=[0, max(max_r * 1.28, 5.0)], ticksuffix="%", gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=10, color="#64748B")),
         )
         return fig
 
-    # Default: ML feature lift (Medallist mean vs Non-Medallist mean)
     med_df = ath[is_med]
     non_df = ath[~is_med]
     if med_df.empty or non_df.empty:
-        return _empty_figure(
-            "Medallist Lift vs. Non-Med. (%)",
-            height=height,
-            message="Need both medallists and non-medallists",
-        )
+        return _empty_figure("Medallist Lift vs. Non-Med. (%)", height=height, message="Need both medallists and non-medallists")
 
     features = [
         ("Age (yrs)", "age", ".1f"),
@@ -806,58 +710,59 @@ def plot_medallist_drivers(
         ("Team Count", "team_count", ".2f"),
         ("Team Athlete", "is_team_athlete", ".2f"),
     ]
-    labels, lifts, details = [], [], []
+    items: list[tuple[str, float, str]] = []
     for label, col, fmt in features:
         m_series = pd.to_numeric(med_df[col].astype(float) if col == "is_team_athlete" else med_df[col], errors="coerce").dropna()
         n_series = pd.to_numeric(non_df[col].astype(float) if col == "is_team_athlete" else non_df[col], errors="coerce").dropna()
         if m_series.empty or n_series.empty:
             continue
-        m_mean = float(m_series.mean())
-        n_mean = float(n_series.mean())
+        m_mean, n_mean = float(m_series.mean()), float(n_series.mean())
         if abs(n_mean) < 1e-9:
             continue
-        lift_pct = (m_mean - n_mean) / abs(n_mean) * 100.0
-        labels.append(label)
-        lifts.append(round(lift_pct, 1))
-        details.append(f"Med: {m_mean:{fmt}} vs Non-Med: {n_mean:{fmt}}")
+        lift_pct = round((m_mean - n_mean) / abs(n_mean) * 100.0, 1)
+        items.append((label, lift_pct, f"Medallists: {m_mean:{fmt}} vs Non-Medallists: {n_mean:{fmt}}"))
 
-    if not labels:
+    if not items:
         return _empty_figure("Medallist Lift vs. Non-Med. (%)", height=height)
 
+    # Sort ascending so the strongest positive lift renders at the TOP of the horizontal bar chart
+    items.sort(key=lambda t: t[1])
+    labels = [t[0] for t in items]
+    lifts = [t[1] for t in items]
+    details = [t[2] for t in items]
     colors = [PARIS_PALETTE["teal"] if v >= 0 else PARIS_PALETTE["crimson"] for v in lifts]
+
     fig = go.Figure(
         go.Bar(
-            y=labels,
-            x=lifts,
-            orientation="h",
+            y=labels, x=lifts, orientation="h",
             marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
             text=[f"{v:+.1f}%" for v in lifts],
             textposition="outside",
-            textfont=dict(size=8.4, color="#1E293B"),
+            cliponaxis=False,
+            textfont=dict(size=10, color="#0F172A"),
             customdata=details,
-            hovertemplate=(
-                "<b>%{y}</b><br>"
-                "Lift: %{x:+.1f}%<br>%{customdata}<extra></extra>"
-            ),
+            hovertemplate="<b>%{y}</b><br>Lift vs Non-Medallists: %{x:+.1f}%<br>%{customdata}<extra></extra>",
         )
     )
     min_x = min(min(lifts), 0.0)
     max_x = max(max(lifts), 5.0)
-    pad_r = max((max_x - min_x) * 0.30, 6.0)
-    pad_l = max((max_x - min_x) * 0.18, 3.0) if min_x < 0 else 2.5
+    pad_r = max((max_x - min_x) * 0.28, 8.0)
+    pad_l = max((max_x - min_x) * 0.18, 4.0) if min_x < 0 else 2.5
 
-    fig.add_vline(x=0, line_width=1, line_color="#94A3B8")
+    fig.add_vline(x=0, line_width=1.1, line_color="#94A3B8")
     apply_editorial_layout(
         fig,
         height=height,
-        margin=dict(l=6, r=18, t=12, b=22),
+        bargap=0.30,
+        margin=dict(l=8, r=32, t=18, b=30),
         xaxis=dict(
+            title=dict(text="Mean Difference vs Non-Medallists (%)", font=dict(size=10.5, color="#64748B")),
             range=[min_x - pad_l, max_x + pad_r],
             ticksuffix="%",
             gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=9.5, color="#64748B"),
+            tickfont=dict(size=10, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
     )
     return fig

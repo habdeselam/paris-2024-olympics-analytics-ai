@@ -477,7 +477,7 @@ def plot_local_shap_plotly(
 
     labels = [it["label"] for it in items]
     values = [it["shap_value"] for it in items]
-    colors = ["#0F5C6E" if v >= 0 else "#B85D4B" for v in values]
+    colors = ["#0F766E" if v >= 0 else "#B91C1C" for v in values]
     unit = "pp" if explanation_dict.get("output_space") == "probability" else "log-odds"
     display_vals = [v * 100.0 if unit == "pp" else v for v in values]
 
@@ -489,7 +489,8 @@ def plot_local_shap_plotly(
             marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
             text=[f"{v:+.1f} {unit}" if unit == "pp" else f"{v:+.2f}" for v in display_vals],
             textposition="outside",
-            textfont=dict(size=9.5, color="#1E293B", family=PLOTLY_FONT_FAMILY),
+            cliponaxis=False,
+            textfont=dict(size=10, color="#0F172A", family=PLOTLY_FONT_FAMILY),
             customdata=[it["feature_value"] for it in items],
             hovertemplate=(
                 "<b>%{y}</b><br>"
@@ -504,16 +505,16 @@ def plot_local_shap_plotly(
     fig.add_vline(x=0, line_width=1.0, line_color="#94A3B8")
     apply_editorial_layout(
         fig,
-        height=320,
-        margin=dict(l=8, r=28, t=12, b=30),
+        height=330,
+        margin=dict(l=10, r=36, t=14, b=34),
         xaxis=dict(
-            title=dict(text=f"SHAP Contribution ({unit}) · Teal = Podium lift, Terracotta = Drag", font=dict(size=10, color="#64748B")),
+            title=dict(text=f"Feature Impact ({unit}) · Teal = Lift, Crimson = Drag", font=dict(size=10.5, color="#64748B")),
             range=[min_x - span * 0.28, max_x + span * 0.30],
             gridcolor="#EDF2F7",
             zeroline=False,
-            tickfont=dict(size=9.5, color="#64748B"),
+            tickfont=dict(size=10, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, tickfont=dict(size=10, color="#0F172A"), automargin=True),
     )
     return fig
 
@@ -543,9 +544,11 @@ def plot_duel_shap_plotly(
 
     labels = [t[0] for t in top]
     vals = [t[1] for t in top]
-    # Positive favors A (teal), negative favors B (gold)
-    colors = ["#0F5C6E" if v >= 0 else "#C59B27" for v in vals]
+    colors = ["#0F766E" if v >= 0 else "#D97706" for v in vals]
     max_abs = max(max(abs(v) for v in vals), 0.3)
+
+    short_a = name_a.split("(")[0].strip().split()[0][:12]
+    short_b = name_b.split("(")[0].strip().split()[0][:12]
 
     fig = go.Figure(
         go.Bar(
@@ -555,27 +558,28 @@ def plot_duel_shap_plotly(
             marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
             text=[f"+{v:.2f}" if v >= 0 else f"−{abs(v):.2f}" for v in vals],
             textposition="outside",
-            textfont=dict(size=9.5, color="#1E293B", family=PLOTLY_FONT_FAMILY),
+            cliponaxis=False,
+            textfont=dict(size=10, color="#0F172A", family=PLOTLY_FONT_FAMILY),
             hovertemplate="<b>%{y}</b><br>ΔSHAP (A−B): %{x:+.3f} log-odds<extra></extra>",
         )
     )
     fig.add_vline(x=0, line_width=1.2, line_color="#475569")
     apply_editorial_layout(
         fig,
-        height=340,
+        height=350,
         margin=dict(l=12, r=48, t=18, b=46),
         xaxis=dict(
             title=dict(
-                text=f"← {name_b[:16]} (Gold)  |  ΔSHAP (log-odds)  |  {name_a[:16]} (Teal) →",
-                font=dict(size=10, color="#64748B"),
+                text=f"← Favors {short_b} (Gold)   |   ΔSHAP   |   Favors {short_a} (Teal) →",
+                font=dict(size=10.5, color="#475569"),
             ),
-            range=[-max_abs * 1.38, max_abs * 1.38],
+            range=[-max_abs * 1.40, max_abs * 1.40],
             gridcolor="#EDF2F7",
             zeroline=False,
             automargin=True,
-            tickfont=dict(size=9.5, color="#64748B"),
+            tickfont=dict(size=10, color="#64748B"),
         ),
-        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, tickfont=dict(size=10, color="#0F172A"), automargin=True),
     )
     return fig
 

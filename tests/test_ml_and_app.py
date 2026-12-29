@@ -162,6 +162,80 @@ class TestMLOpsAndRegistryGuards(unittest.TestCase):
                 tmp_fb.unlink()
 
 
+class TestUIRegressionsAndQuality(unittest.TestCase):
+    def test_top_countries_resort_between_gold_and_total(self):
+        from src.analytics.filters import DEFAULT_FILTER_KEY, get_filtered_datasets
+        from src.analytics.overview import plot_top_countries_medals
+
+        filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY)
+        fig_gold = plot_top_countries_medals(filtered, top_n=10, sort_by="olympic")
+        fig_tot = plot_top_countries_medals(filtered, top_n=10, sort_by="total")
+        arr_gold = list(fig_gold.layout.yaxis.categoryarray)
+        arr_tot = list(fig_tot.layout.yaxis.categoryarray)
+        self.assertEqual(len(arr_gold), 10)
+        self.assertNotEqual(arr_gold, arr_tot)
+
+    def test_cumulative_medal_pace_monotonic(self):
+        from src.analytics.filters import DEFAULT_FILTER_KEY, get_filtered_datasets
+        from src.analytics.overview import plot_daily_medals_or_format
+
+        filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY)
+        fig = plot_daily_medals_or_format(filtered, mode="cumulative")
+        total_trace = [t for t in fig.data if t.name == "Total"][0]
+        ys = list(total_trace.y)
+        self.assertGreater(len(ys), 5)
+        self.assertTrue(all(ys[i] <= ys[i + 1] for i in range(len(ys) - 1)))
+
+    def test_final_b_never_tagged_gold(self):
+        from src.analytics.filters import DEFAULT_FILTER_KEY, get_filtered_datasets
+        from src.analytics.sports import _is_true_medal_final, render_results_table_html
+
+        self.assertFalse(_is_true_medal_final("Final B"))
+        self.assertFalse(_is_true_medal_final("Classification 5th-8th"))
+        self.assertTrue(_is_true_medal_final("Final A"))
+        self.assertTrue(_is_true_medal_final("Gold Medal Match"))
+        filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY)
+        html_out = render_results_table_html(filtered, stage_filter="finals", max_rows=30)
+        self.assertNotIn("Final B</td>", html_out.split("r-g")[0] if "r-g" in html_out else "")
+
+    def test_recent_events_df_returns_multiple_rows(self):
+        import src.mlops.monitoring as mon_mod
+
+        orig_log = mon_mod.INFERENCE_LOG_PATH
+        tmp_log = ROOT_DIR / "logs" / "_test_feed.jsonl"
+        try:
+            mon_mod.INFERENCE_LOG_PATH = tmp_log
+            mon = LiveInferenceMonitor(max_memory=50, flush_every=999)
+            mon._events.clear()
+            mon._ensure_wandb_run = lambda: False
+            for i in range(5):
+                mon.log_prediction("predictor", f"Athlete {i}", 0.25 + i * 0.05, "Uncertain", 12.0, {})
+            df = mon.get_recent_events_df(50)
+            self.assertEqual(len(df), 5)
+            mon.shutdown()
+        finally:
+            mon_mod.INFERENCE_LOG_PATH = orig_log
+            if tmp_log.exists():
+                tmp_log.unlink()
+
+    def test_simple_predict_cards_free_of_ml_jargon(self):
+        from src.ui.tabs.predictor import (
+            render_simple_result_cards_html,
+            render_simple_takeaway_html,
+        )
+
+        fc = DelegationForecaster.from_local()
+        prof = fc.noc_profiles["ALG"]
+        sim = fc.simulate_delegation(prof)
+        cards = render_simple_result_cards_html("Algeria (ALG)", sim, int(prof["actual_medals"]), "Actual 2024 Baseline")
+        takeaway = render_simple_takeaway_html("Algeria (ALG)", prof, sim, "Actual 2024 Baseline", float(sim["expected_medals"]))
+        combined = cards + takeaway
+        for banned in ("OOF-Cal", "Conformal log residual", "RMSLE", "Spearman", "log-odds", "TreeSHAP"):
+            self.assertNotIn(banned, combined)
+        self.assertIn("of 206", cards)
+        self.assertIn("Expected Medals", cards)
+
+
 class TestGradioAppBuilds(unittest.TestCase):
     def test_build_app(self):
         import app as app_mod

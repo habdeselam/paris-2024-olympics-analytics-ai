@@ -664,15 +664,13 @@ class OlympicTwinMatcher:
             line_c = ["#0F172A" if s == highlight_sport else "#FFFFFF" for s in sub["primary_discipline"]]
 
             label_whitelist = {
-                "Basketball", "Football", "Handball", "Water Polo", "Rugby Sevens",
-                "Artistic Gymnastics", "Rhythmic Gymnastics", "Artistic Swimming",
-                "Breaking", "Skateboarding", "Boxing", "Diving", "Beach Volleyball",
-                "Equestrian", "Golf", "Shooting", "Tennis", "Cycling Road",
-                "Athletics", "Swimming", "Judo", "Rowing", "Sailing", "Weightlifting",
-                "Surfing", "Sport Climbing", "Fencing", "Wrestling", "Taekwondo",
+                "Football", "Handball", "Basketball", "Rugby Sevens",
+                "Artistic Gymnastics", "Rhythmic Gymnastics",
+                "Breaking", "Diving", "Equestrian", "Golf",
+                "Athletics", "Swimming", "Rowing", "Weightlifting",
             }
             text_labels = [
-                (s if len(s) <= 15 else s[:13] + "…") if (s in label_whitelist or s == highlight_sport) else ""
+                (s if len(s) <= 18 else s[:17] + "…") if (s in label_whitelist or s == highlight_sport) else ""
                 for s in sub["primary_discipline"]
             ]
             fig.add_trace(
@@ -752,14 +750,17 @@ class OlympicTwinMatcher:
                 )
             )
 
+        x_min_val = float(df[x_col].min())
+        x_max_val = float(df[x_col].max())
+        x_pad = max((x_max_val - x_min_val) * 0.14, 0.8)
         apply_editorial_layout(
             fig,
-            height=390,
-            margin=dict(l=46, r=20, t=34, b=42),
-            xaxis=dict(title=x_title, gridcolor="#EDF2F7", zeroline=True, zerolinecolor="#CBD5E1"),
+            height=405,
+            margin=dict(l=52, r=36, t=42, b=46),
+            xaxis=dict(title=x_title, range=[x_min_val - x_pad * 0.65, x_max_val + x_pad], gridcolor="#EDF2F7", zeroline=True, zerolinecolor="#CBD5E1"),
             yaxis=dict(title=y_title, gridcolor="#EDF2F7", zeroline=True, zerolinecolor="#CBD5E1"),
             show_top_legend=True,
-            legend=dict(font=dict(size=9.5, color="#334155"), orientation="h", y=1.03, x=0.5, xanchor="center"),
+            legend=dict(font=dict(size=10, color="#334155"), orientation="h", y=1.06, x=0.5, xanchor="center"),
         )
         return fig
 
@@ -786,9 +787,9 @@ class OlympicTwinMatcher:
                 r=t_vals,
                 theta=axes,
                 name=f"Twin: {twin['name'][:18]}",
-                line=dict(color="#C59B27", width=2.2),
+                line=dict(color="#D97706", width=2.2),
                 fill="toself",
-                fillcolor="rgba(197,155,39,0.14)",
+                fillcolor="rgba(217,119,6,0.14)",
             )
         )
         fig.add_trace(
@@ -796,21 +797,21 @@ class OlympicTwinMatcher:
                 r=u_vals,
                 theta=axes,
                 name="Your Profile",
-                line=dict(color="#0F5C6E", width=2.4),
+                line=dict(color="#0F766E", width=2.4),
                 fill="toself",
-                fillcolor="rgba(15,92,110,0.16)",
+                fillcolor="rgba(15,118,110,0.16)",
             )
         )
         apply_editorial_layout(
             fig,
-            height=330,
-            margin=dict(l=38, r=38, t=34, b=24),
+            height=360,
+            margin=dict(l=52, r=52, t=54, b=48),
             polar=dict(
                 bgcolor="rgba(0,0,0,0)",
                 radialaxis=dict(visible=True, range=[0, 1.05], showticklabels=False, gridcolor="#E2E8F0"),
-                angularaxis=dict(gridcolor="#E2E8F0", tickfont=dict(size=10, color="#334155")),
+                angularaxis=dict(gridcolor="#E2E8F0", tickfont=dict(size=10.5, color="#334155")),
             ),
             show_top_legend=True,
-            legend=dict(orientation="h", y=1.08, x=0.5, xanchor="center", font=dict(size=9.5)),
+            legend=dict(orientation="h", y=1.14, x=0.5, xanchor="center", font=dict(size=10)),
         )
         return fig

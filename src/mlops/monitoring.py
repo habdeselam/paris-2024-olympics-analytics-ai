@@ -539,18 +539,18 @@ class LiveInferenceMonitor:
                 pred_str = f"{pred * 100:.1f}%"
             else:
                 pred_str = str(pred)
-        rows.append(
-            {
-                "Time": str(e["timestamp_utc"])[11:19],
-                "Tool": str(e["task"]).title(),
-                "Profile": str(e["profile_summary"])[:38],
-                "Output": pred_str,
-                "Conformal": str(e["conformal_label"])[:22],
-                "ms": f"{float(e['latency_ms']):.0f}",
-                "Vote": str(e.get("feedback") or "—").title(),
-                "Sync": "Synced" if e.get("wandb_synced") else "Buffered",
-            }
-        )
+            rows.append(
+                {
+                    "Time": str(e["timestamp_utc"])[11:19],
+                    "Tool": str(e["task"]).title(),
+                    "Profile": str(e["profile_summary"])[:38],
+                    "Output": pred_str,
+                    "Conformal": str(e["conformal_label"])[:22],
+                    "ms": f"{float(e['latency_ms']):.0f}",
+                    "Vote": str(e.get("feedback") or "—").title(),
+                    "Sync": "Synced" if e.get("wandb_synced") else "Buffered",
+                }
+            )
         return pd.DataFrame(rows)
 
     def simulate_drift_burst(self, predictor: Any, n: int = 15) -> int:
@@ -627,14 +627,18 @@ def get_monitor() -> LiveInferenceMonitor:
 
 # ---------- Editorial Plotly Chart Builders for Page 7 ----------
 
+def _humanize_drift_feature(name: str) -> str:
+    return name.replace("_", " ").title().replace("Noc ", "NOC ")
+
+
 def plot_psi_drift_bar(drift_report: dict[str, Any]) -> go.Figure:
     rows = list(reversed(drift_report.get("features", [])))
     if not rows:
         return apply_editorial_layout(go.Figure(), height=310)
-    labels = [r["feature"].replace("_", " ").title() for r in rows]
+    labels = [_humanize_drift_feature(r["feature"]) for r in rows]
     psis = [float(r["psi"]) for r in rows]
     colors = [
-        "#B91C1C" if r["status"] == "Drift Alert" else ("#C59B27" if r["status"] == "Watch" else ("#0F5C6E" if r["status"] == "Stable" else "#94A3B8"))
+        "#B91C1C" if r["status"] == "Drift Alert" else ("#D97706" if r["status"] == "Watch" else ("#0F766E" if r["status"] == "Stable" else "#94A3B8"))
         for r in rows
     ]
     max_x = max(max(psis), 0.32) * 1.28
@@ -646,20 +650,21 @@ def plot_psi_drift_bar(drift_report: dict[str, Any]) -> go.Figure:
             marker=dict(color=colors),
             text=[f"{v:.2f} · {r['status'].replace('Drift Alert', 'Alert')}" for v, r in zip(psis, rows)],
             textposition="outside",
-            textfont=dict(size=9.5, color="#1E293B", family=PLOTLY_FONT_FAMILY),
+            cliponaxis=False,
+            textfont=dict(size=10, color="#0F172A", family=PLOTLY_FONT_FAMILY),
             hovertemplate="<b>%{y}</b><br>PSI: %{x:.4f}<extra></extra>",
         )
     )
-    fig.add_vline(x=0.10, line_dash="dash", line_color="#C59B27", line_width=1.2)
+    fig.add_vline(x=0.10, line_dash="dash", line_color="#D97706", line_width=1.2)
     fig.add_vline(x=0.25, line_dash="dash", line_color="#B91C1C", line_width=1.2)
-    fig.add_annotation(x=0.10, y=1.04, yref="paper", text="0.10", showarrow=False, font=dict(size=9, color="#85630D"), xanchor="center")
-    fig.add_annotation(x=0.25, y=1.04, yref="paper", text="0.25 Alert", showarrow=False, font=dict(size=9, color="#991B1B"), xanchor="left", xshift=4)
+    fig.add_annotation(x=0.10, y=1.05, yref="paper", text="0.10 Watch", showarrow=False, font=dict(size=9.5, color="#92400E"), xanchor="center")
+    fig.add_annotation(x=0.25, y=1.05, yref="paper", text="0.25 Alert", showarrow=False, font=dict(size=9.5, color="#B91C1C"), xanchor="left", xshift=4)
     apply_editorial_layout(
         fig,
-        height=320,
-        margin=dict(l=8, r=74, t=30, b=40),
+        height=325,
+        margin=dict(l=8, r=78, t=34, b=40),
         xaxis=dict(title="PSI (vs Paris 2024 Train)", range=[0, max_x], gridcolor="#EDF2F7", automargin=True),
-        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=labels, tickfont=dict(size=10, color="#0F172A"), automargin=True),
     )
     return fig
 
@@ -692,10 +697,10 @@ def plot_feature_distribution_overlay(
                     cnts, _ = np.histogram(vals, bins=e2)
                     obs_pct = (cnts / max(cnts.sum(), 1) * 100.0).tolist()
                     fig.add_trace(
-                        go.Bar(x=[f"{m:.1f}" for m in mids], y=obs_pct, name=f"Live Queries (n={len(vals)})", marker=dict(color="#0F5C6E"))
+                        go.Bar(x=[f"{m:.1f}" for m in mids], y=obs_pct, name=f"Live Queries (n={len(vals)})", marker=dict(color="#0F766E"))
                     )
         fig.update_layout(barmode="group")
-        x_title = f"{feature_name.replace('_', ' ').title()} (Quantile Bin Center)"
+        x_title = f"{_humanize_drift_feature(feature_name)} (Quantile Bin Center)"
     else:
         ref_cat = (train_feature_stats or {}).get("categorical", {}).get(feature_name, {})
         top_keys = list(ref_cat.keys())[:8]
@@ -703,9 +708,9 @@ def plot_feature_distribution_overlay(
         vals = [str(e["features"][feature_name]) for e in pred_evs]
         obs_pct = [round(sum(1 for v in vals if v == k) / max(len(vals), 1) * 100.0, 1) for k in top_keys]
         fig.add_trace(go.Bar(x=top_keys, y=ref_pct, name="Train Reference (%)", marker=dict(color="rgba(100,116,139,0.38)")))
-        fig.add_trace(go.Bar(x=top_keys, y=obs_pct, name=f"Live Queries (n={len(vals)})", marker=dict(color="#0F5C6E")))
+        fig.add_trace(go.Bar(x=top_keys, y=obs_pct, name=f"Live Queries (n={len(vals)})", marker=dict(color="#0F766E")))
         fig.update_layout(barmode="group")
-        x_title = feature_name.replace("_", " ").title()
+        x_title = _humanize_drift_feature(feature_name)
 
     apply_editorial_layout(
         fig,
@@ -788,20 +793,28 @@ def plot_model_arena_comparison(
         return fig
 
     if task_view == "task3":
+        nice_map = {
+            "catboost_log1p": "CatBoost (log)",
+            "lgbm_log1p": "LightGBM (log)",
+            "rf_log1p": "Random Forest (log)",
+            "ridge_log1p": "Ridge (log)",
+            "tweedie": "Tweedie GLM",
+            "poisson": "Poisson GLM",
+        }
         rows = delegation_json.get("benchmark_rows", [])
         if rows:
-            labels = [r["model_family"] for r in rows]
+            labels = [nice_map.get(r["model_family"], r["model_family"].replace("_", " ").title()) for r in rows]
             rmsle = [r["rmsle"] for r in rows]
             rho = [r["spearman_rho"] for r in rows]
-            fig.add_trace(go.Bar(x=labels, y=rmsle, name="RMSLE (lower better)", marker=dict(color="#0F5C6E"), text=[f"{v:.3f}" for v in rmsle], textposition="outside"))
-            fig.add_trace(go.Bar(x=labels, y=rho, name="Spearman ρ (higher better)", marker=dict(color="#C59B27"), text=[f"{v:.3f}" for v in rho], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=rmsle, name="RMSLE (lower better)", marker=dict(color="#0F766E"), text=[f"{v:.3f}" for v in rmsle], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=rho, name="Spearman ρ (higher better)", marker=dict(color="#D97706"), text=[f"{v:.3f}" for v in rho], textposition="outside"))
         apply_editorial_layout(
             fig,
-            height=345,
-            margin=dict(l=62, r=20, t=34, b=52),
+            height=355,
+            margin=dict(l=62, r=20, t=38, b=58),
             barmode="group",
-            xaxis=dict(title="206-NOC Delegation Regression Family", automargin=True, gridcolor="#EDF2F7"),
-            yaxis=dict(title=dict(text="Score", standoff=10), range=[0, 1.05], automargin=True, gridcolor="#EDF2F7"),
+            xaxis=dict(title="206-NOC Delegation Regression Family", automargin=True, gridcolor="#EDF2F7", tickangle=-12),
+            yaxis=dict(title=dict(text="Score", standoff=10), range=[0, 1.06], automargin=True, gridcolor="#EDF2F7"),
             show_top_legend=True,
         )
         return fig
@@ -832,8 +845,8 @@ def plot_model_arena_comparison(
         pr_vals.append(float(metadata_json["group_stratified_audit"]["pr_auc_mean"]))
         roc_vals.append(float(metadata_json["group_stratified_audit"]["roc_auc_mean"]))
 
-    fig.add_trace(go.Bar(x=labels, y=pr_vals, name="PR-AUC (Avg Precision)", marker=dict(color="#0F5C6E"), text=[f"{v:.3f}" for v in pr_vals], textposition="outside"))
-    fig.add_trace(go.Bar(x=labels, y=roc_vals, name="ROC-AUC", marker=dict(color="#C59B27"), text=[f"{v:.3f}" for v in roc_vals], textposition="outside"))
+    fig.add_trace(go.Bar(x=labels, y=pr_vals, name="PR-AUC (Avg Precision)", marker=dict(color="#0F766E"), text=[f"{v:.3f}" for v in pr_vals], textposition="outside"))
+    fig.add_trace(go.Bar(x=labels, y=roc_vals, name="ROC-AUC", marker=dict(color="#D97706"), text=[f"{v:.3f}" for v in roc_vals], textposition="outside"))
     apply_editorial_layout(
         fig,
         height=360,

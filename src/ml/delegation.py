@@ -408,6 +408,16 @@ class DelegationForecaster:
 
     def get_overperformance_table(self, mode: str = "overperformers") -> pd.DataFrame:
         df = self.overperformance_df.copy()
+        df["country"] = df.apply(
+            lambda r: "Refugee Olympic Team"
+            if str(r["country_code"]).upper() == "EOR"
+            else (
+                "Individual Neutral Athletes"
+                if str(r["country_code"]).upper() == "AIN"
+                else ("United Arab Emirates" if str(r["country"]) == "UA Emirates" else str(r["country"]))
+            ),
+            axis=1,
+        )
         if mode == "underperformers":
             return df.sort_values("overperformance_z", ascending=True).head(15).reset_index(drop=True)
         if mode == "small":
@@ -419,7 +429,7 @@ class DelegationForecaster:
         scope: str = "all",
         highlight_noc: str | None = None,
     ) -> go.Figure:
-        """Actual vs OOF Expected medals scatter (log1p scale) with 45° parity line."""
+        """Actual vs OOF Expected medals scatter with 45° parity line & haloed labels."""
         df = self.overperformance_df.copy()
         if scope == "medalling":
             df = df[df["actual_medals"] > 0]
@@ -428,17 +438,16 @@ class DelegationForecaster:
 
         def _color(z: float) -> str:
             if z >= 0.9:
-                return "#C59B27"
+                return "#D97706"
             if z <= -0.9:
-                return "#B85D4B"
-            return "#0F5C6E"
+                return "#B91C1C"
+            return "#0F766E"
 
         colors = [_color(float(z)) for z in df["overperformance_z"]]
-        sizes = np.clip(np.sqrt(df["total_athletes"].to_numpy(dtype=float)) * 0.95, 7, 26)
+        sizes = np.clip(np.sqrt(df["total_athletes"].to_numpy(dtype=float)) * 0.95, 7, 25)
         annotated = {"USA", "CHN", "FRA", "UZB", "KEN", "GEO", "LCA", "ALG", "JAM", "KOR", "JPN"}
         if highlight_noc:
             annotated.add(str(highlight_noc).upper())
-        texts = [cc if cc in annotated else "" for cc in df["country_code"]]
 
         max_v = max(float(df["actual_medals"].max()), float(df["expected_medals_oof"].max()), 5.0)
         fig = go.Figure()
@@ -448,7 +457,7 @@ class DelegationForecaster:
                 y=[0, max_v],
                 mode="lines",
                 name="Expected Parity",
-                line=dict(color="#94A3B8", width=1.4, dash="dash"),
+                line=dict(color="#64748B", width=1.3, dash="dash"),
                 hoverinfo="skip",
             )
         )
@@ -456,12 +465,9 @@ class DelegationForecaster:
             go.Scatter(
                 x=df["expected_medals_oof"],
                 y=df["actual_medals"],
-                mode="markers+text",
+                mode="markers",
                 name="NOCs (OOF)",
                 marker=dict(size=sizes, color=colors, opacity=0.86, line=dict(width=1.0, color="#FFFFFF")),
-                text=texts,
-                textposition="top center",
-                textfont=dict(size=8.8, color="#1E293B", family=PLOTLY_FONT_FAMILY),
                 customdata=np.stack(
                     [
                         df["country"],
@@ -480,44 +486,97 @@ class DelegationForecaster:
                 ),
             )
         )
+        # Non-overlapping haloed key annotations
+        for code in sorted(annotated):
+            sub = df[df["country_code"] == code]
+            if sub.empty:
+                continue
+            r = sub.iloc[0]
+            if float(r["actual_medals"]) < 1 and code != (str(highlight_noc).upper() if highlight_noc else ""):
+                continue
+            if scope == "all" and code in ("UZB", "KOR", "JPN", "ALG", "LCA", "GEO", "JAM", "KEN") and code != (str(highlight_noc).upper() if highlight_noc else ""):
+                continue
+            fig.add_annotation(
+                x=float(r["expected_medals_oof"]),
+                y=float(r["actual_medals"]),
+                text=f"<b>{code}</b>",
+                showarrow=False,
+                yshift=10,
+                bgcolor="rgba(255,255,255,0.86)",
+                borderpad=1.5,
+                font=dict(size=9.5, color="#0F172A", family=PLOTLY_FONT_FAMILY),
+            )
+
+        pad_min = -max_v * 0.04
         apply_editorial_layout(
             fig,
-            height=340,
-            margin=dict(l=46, r=20, t=22, b=40),
-            xaxis=dict(title="Expected Medals (OOF Pre-Games Forecast)", type="log" if scope != "small" else "linear", gridcolor="#EDF2F7"),
-            yaxis=dict(title="Actual Paris 2024 Medals", type="log" if scope != "small" else "linear", gridcolor="#EDF2F7"),
+            height=345,
+            margin=dict(l=52, r=20, t=24, b=46),
+            xaxis=dict(
+                title=dict(text="Expected Medals (Pre-Games Model)", font=dict(size=10.5, color="#475569")),
+                type="linear",
+                range=[pad_min, max_v * 1.12],
+                gridcolor="#EDF2F7",
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(
+                title=dict(text="Actual Paris 2024 Medals", font=dict(size=10.5, color="#475569")),
+                type="linear",
+                range=[pad_min, max_v * 1.16],
+                gridcolor="#EDF2F7",
+                tickfont=dict(size=10, color="#64748B"),
+            ),
             show_top_legend=False,
         )
-        if scope != "small":
-            fig.update_layout(xaxis=dict(type="linear", range=[-4, max_v * 1.10]), yaxis=dict(type="linear", range=[-4, max_v * 1.18]))
         return fig
 
     def plot_sensitivity_bar(self, sim_result: dict[str, Any]) -> go.Figure:
-        """Horizontal marginal impact bar chart for the Delegation Simulator."""
+        """Horizontal marginal impact bar chart with crisp human-readable labels."""
+        human_map = {
+            "+15 Athletes": "Sending 15 more athletes",
+            "+3 Teams": "Adding 3 more team entries",
+            "+5 Coaches": "Adding 5 more coaches",
+            "+4 Sports": "Competing in 4 more sports",
+            "+5 Officials": "Adding 5 technical officials",
+            "+10% Multi-Ev": "More multi-event athletes (+10%)",
+            "Host Boost": "Competing as host nation",
+        }
         sens = sorted(sim_result["sensitivities"], key=lambda d: d["delta_medals"])
-        labels = [s["lever"] for s in sens]
+        labels = [human_map.get(s["lever"], s["lever"]) for s in sens]
         vals = [s["delta_medals"] for s in sens]
-        colors = ["#0F5C6E" if v >= 0 else "#B85D4B" for v in vals]
-        span = max(max(abs(v) for v in vals), 0.5)
+        colors = ["#0F766E" if v >= 0 else "#B91C1C" for v in vals]
+        span = max(max(abs(v) for v in vals), 0.35)
 
         fig = go.Figure(
             go.Bar(
                 y=labels,
                 x=vals,
                 orientation="h",
-                marker=dict(color=colors),
+                marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
                 text=[f"{v:+.2f}" for v in vals],
                 textposition="outside",
-                textfont=dict(size=9.5, color="#1E293B", family=PLOTLY_FONT_FAMILY),
-                hovertemplate="<b>%{y}</b><br>Δ Expected Medals: %{x:+.2f}<extra></extra>",
+                cliponaxis=False,
+                textfont=dict(size=11, color="#0F172A", family=PLOTLY_FONT_FAMILY),
+                hovertemplate="<b>%{y}</b><br>Expected medal shift: %{x:+.2f}<extra></extra>",
             )
         )
-        fig.add_vline(x=0, line_width=1.0, line_color="#94A3B8")
+        fig.add_vline(x=0, line_width=1.1, line_color="#94A3B8")
         apply_editorial_layout(
             fig,
-            height=240,
-            margin=dict(l=8, r=36, t=12, b=28),
-            xaxis=dict(title="Marginal Medal Shift (Δ)", range=[min(min(vals), 0) - span * 0.28, max(max(vals), 0) + span * 0.35], gridcolor="#EDF2F7"),
-            yaxis=dict(showgrid=False, tickfont=dict(size=10, color="#1E293B"), automargin=True),
+            height=265,
+            margin=dict(l=12, r=44, t=14, b=36),
+            xaxis=dict(
+                title=dict(text="Change in Expected Medals", font=dict(size=10.5, color="#475569")),
+                range=[min(min(vals), 0) - span * 0.34, max(max(vals), 0) + span * 0.40],
+                gridcolor="#EDF2F7",
+                tickfont=dict(size=10.5, color="#64748B"),
+            ),
+            yaxis=dict(
+                showgrid=False,
+                categoryorder="array",
+                categoryarray=labels,
+                tickfont=dict(size=11, color="#0F172A"),
+                automargin=True,
+            ),
         )
         return fig
