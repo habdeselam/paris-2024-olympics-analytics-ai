@@ -425,18 +425,31 @@ class BioSportClassifier:
             if len(hits) >= 5:
                 break
         if not hits:
-            # Fallback to direct linear contribution check when available
+            # Fallback to direct linear contribution check (unwrapping CalibratedClassifierCV if needed)
             try:
                 prep = self.model.named_steps["prep"]
                 clf = self.model.named_steps["clf"]
                 vec = prep.named_transformers_["text"]
-                if hasattr(clf, "coef_"):
-                    cls_list = list(self.model.classes_)
+                coef_mat = getattr(clf, "coef_", None)
+                if coef_mat is None and hasattr(clf, "calibrated_classifiers_") and clf.calibrated_classifiers_:
+                    est_inner = getattr(clf.calibrated_classifiers_[0], "estimator", None) or getattr(
+                        clf.calibrated_classifiers_[0], "base_estimator", None
+                    )
+                    if est_inner is not None and hasattr(est_inner, "coef_"):
+                        mats = [
+                            getattr(getattr(cc, "estimator", None) or getattr(cc, "base_estimator", None), "coef_", None)
+                            for cc in clf.calibrated_classifiers_
+                        ]
+                        valid_mats = [m for m in mats if m is not None]
+                        if valid_mats:
+                            coef_mat = np.mean(valid_mats, axis=0)
+                if coef_mat is not None:
+                    cls_list = [str(c) for c in self.model.classes_]
                     ci = cls_list.index(top_sport)
                     x_vec = vec.transform([bio_clean])
                     nz = x_vec.nonzero()[1]
                     vocab = vec.get_feature_names_out()
-                    scored = [(float(x_vec[0, j] * clf.coef_[ci, j]), str(vocab[j])) for j in nz]
+                    scored = [(float(x_vec[0, j] * coef_mat[ci, j]), str(vocab[j])) for j in nz]
                     scored.sort(reverse=True)
                     hits = [t for sc, t in scored if sc > 0][:5]
             except Exception:

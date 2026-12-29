@@ -775,8 +775,68 @@ def plot_model_arena_comparison(
     task_view: str = "task1",
     advancement_json: dict[str, Any] | None = None,
     matchup_json: dict[str, Any] | None = None,
+    nlp_json: dict[str, Any] | None = None,
+    investment_json: dict[str, Any] | None = None,
+    career_json: dict[str, Any] | None = None,
 ) -> go.Figure:
     fig = go.Figure()
+    if task_view == "task6":
+        nj = nlp_json or {}
+        rows = list(nj.get("benchmark_rows", []))
+        labels = [r["model_family"].replace("_tfidf", "").replace("_", " ").upper() for r in rows]
+        top1 = [float(r["top1_accuracy"]) for r in rows]
+        top3 = [float(r["top3_accuracy"]) for r in rows]
+        top5 = [float(r["top5_accuracy"]) for r in rows]
+        if nj.get("test_metrics"):
+            labels.append("Sealed Test")
+            top1.append(float(nj["test_metrics"]["top1_accuracy"]))
+            top3.append(float(nj["test_metrics"]["top3_accuracy"]))
+            top5.append(float(nj["test_metrics"]["top5_accuracy"]))
+        if labels:
+            fig.add_trace(go.Bar(x=labels, y=top1, name="Top-1 Acc", marker=dict(color="#334155"), text=[f"{v:.2f}" for v in top1], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=top3, name="Top-3 Acc", marker=dict(color="#0F766E"), text=[f"{v:.2f}" for v in top3], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=top5, name="Top-5 Acc", marker=dict(color="#D97706"), text=[f"{v:.2f}" for v in top5], textposition="outside"))
+        apply_editorial_layout(fig, height=355, margin=dict(l=54, r=20, t=38, b=58), barmode="group",
+            xaxis=dict(title="Task 6 NLP Bio → 45-Sport Family / Sealed Test", automargin=True, gridcolor="#EDF2F7"),
+            yaxis=dict(title=dict(text="Accuracy", standoff=10), range=[0, 1.09], automargin=True, gridcolor="#EDF2F7"), show_top_legend=True)
+        return fig
+
+    if task_view == "task7":
+        ij = investment_json or {}
+        rows = list(ij.get("benchmark_rows", []))
+        labels = [r["model_family"].upper() for r in rows]
+        pr_v = [float(r["pr_auc"]) for r in rows]
+        roc_v = [float(r["roc_auc"]) for r in rows]
+        if ij.get("test_metrics"):
+            labels.append("Sealed Test")
+            pr_v.append(float(ij["test_metrics"]["pr_auc"]))
+            roc_v.append(float(ij["test_metrics"]["roc_auc"]))
+        if labels:
+            fig.add_trace(go.Bar(x=labels, y=pr_v, name="PR-AUC", marker=dict(color="#0F766E"), text=[f"{v:.3f}" for v in pr_v], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=roc_v, name="ROC-AUC", marker=dict(color="#D97706"), text=[f"{v:.3f}" for v in roc_v], textposition="outside"))
+        apply_editorial_layout(fig, height=355, margin=dict(l=54, r=20, t=38, b=58), barmode="group",
+            xaxis=dict(title="Task 7 Country Sport Investment Advisor (Country-Grouped CV / Test)", automargin=True, gridcolor="#EDF2F7"),
+            yaxis=dict(title=dict(text="Metric Score", standoff=10), range=[0, 1.08], automargin=True, gridcolor="#EDF2F7"), show_top_legend=True)
+        return fig
+
+    if task_view == "task8":
+        cj = career_json or {}
+        rows = list(cj.get("benchmark_rows", []))
+        labels = [r["model_family"].upper() for r in rows]
+        pr_v = [float(r["pr_auc"]) for r in rows]
+        roc_v = [float(r["roc_auc"]) for r in rows]
+        if cj.get("test_metrics"):
+            labels.append("Sealed Test")
+            pr_v.append(float(cj["test_metrics"]["pr_auc"]))
+            roc_v.append(float(cj["test_metrics"]["roc_auc"]))
+        if labels:
+            fig.add_trace(go.Bar(x=labels, y=pr_v, name="PR-AUC", marker=dict(color="#0F766E"), text=[f"{v:.3f}" for v in pr_v], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=roc_v, name="ROC-AUC", marker=dict(color="#D97706"), text=[f"{v:.3f}" for v in roc_v], textposition="outside"))
+        apply_editorial_layout(fig, height=355, margin=dict(l=54, r=20, t=38, b=58), barmode="group",
+            xaxis=dict(title="Task 8 Peak Age Career Trajectory Engine B (5-Fold CV / Test)", automargin=True, gridcolor="#EDF2F7"),
+            yaxis=dict(title=dict(text="Metric Score", standoff=10), range=[0, 1.08], automargin=True, gridcolor="#EDF2F7"), show_top_legend=True)
+        return fig
+
     if task_view == "task4":
         adv_j = advancement_json or {}
         rows = list(adv_j.get("benchmark_rows", []))

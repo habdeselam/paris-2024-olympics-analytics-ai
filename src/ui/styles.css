@@ -2322,18 +2322,18 @@ footer {
 }
 
 .sp-tool-radio {
-    flex: 0 0 auto !important;
+    flex: 1 1 auto !important;
     width: auto !important;
-    min-width: 440px !important;
+    min-width: 0 !important;
     max-width: 100% !important;
     overflow: visible !important;
 }
 
 .sp-tool-radio .wrap {
-    display: inline-flex !important;
+    display: flex !important;
     flex-wrap: wrap !important;
-    gap: 4px !important;
-    padding: 3px !important;
+    gap: 5px !important;
+    padding: 4px !important;
     background: var(--bg-muted) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: 9px !important;
@@ -2343,11 +2343,30 @@ footer {
     background: transparent !important;
     border: 1px solid transparent !important;
     color: var(--ink-secondary) !important;
-    font-size: 12.5px !important;
+    font-size: 12px !important;
     font-weight: 600 !important;
-    padding: 6px 15px !important;
+    padding: 6px 12px !important;
     border-radius: 7px !important;
     white-space: nowrap !important;
+}
+
+.sp-clue-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 2px;
+}
+
+.sp-clue-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--brand-primary-tint);
+    border: 1px solid rgba(15, 118, 110, 0.25);
+    color: var(--brand-primary-dark);
 }
 
 .sp-tool-radio fieldset label.selected,
