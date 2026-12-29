@@ -358,6 +358,34 @@ class TestTask7SportInvestmentAdvisor(unittest.TestCase):
         self.assertGreater(len(adv.plot_investment_roi(rec).data), 0)
 
 
+class TestTask8PeakAgeCareerForecaster(unittest.TestCase):
+    def test_zero_leakage_contract(self):
+        from src.ml.career_age import EXCLUDED_CAREER_LEAKAGE_COLS, build_career_datasets
+
+        Xa, ya, Xb, yb, stats, _ = build_career_datasets()
+        self.assertEqual(len(stats), 45)
+        self.assertGreater(len(Xa), 1800)
+        self.assertEqual(len(Xb), 11113)
+        self.assertEqual(set(Xa.columns) & set(EXCLUDED_CAREER_LEAKAGE_COLS), set())
+        self.assertEqual(set(Xb.columns) & set(EXCLUDED_CAREER_LEAKAGE_COLS), set())
+
+    def test_bundle_career_trajectory_and_presets(self):
+        from src.ml.career_age import DEFAULT_CAREER_BUNDLE, PeakAgeCareerForecaster
+
+        self.assertTrue(DEFAULT_CAREER_BUNDLE.exists())
+        self.assertLess(DEFAULT_CAREER_BUNDLE.stat().st_size / (1024 * 1024), 10.0)
+        fc = PeakAgeCareerForecaster.from_local()
+        self.assertLess(float(fc.metadata["engine_a_metrics"]["median_mae_years"]), 5.5)
+        for pr in fc.presets:
+            res = fc.forecast_career(
+                pr["sport"], pr["age"], pr["gender"], pr["country_code"],
+                pr["num_events"], pr["is_team_athlete"], pr["has_coach"],
+            )
+            self.assertLessEqual(res["prime_low"], res["prime_high"])
+            self.assertEqual(len(res["games_markers"]), 3)
+            self.assertGreater(len(fc.plot_career_trajectory(res).data), 0)
+
+
 class TestGradioAppBuilds(unittest.TestCase):
     def test_build_app(self):
         import app as app_mod

@@ -1,0 +1,86 @@
+{
+  "chosen_model": "catboost",
+  "members": {
+    "catboost": 1.0
+  },
+  "tuned_families": [
+    "catboost"
+  ],
+  "calibration_method": "platt_sigmoid",
+  "cv_strategy": "Engine A: KFold(5) Quantile LGBM on medallists | Engine B: StratifiedKFold(5) on 11,113 athletes",
+  "n_medallists_engine_a": 2054,
+  "n_athletes_engine_b": 11113,
+  "engine_a_metrics": {
+    "median_mae_years": 3.174,
+    "pinball_q25": 1.243,
+    "pinball_q50": 1.587,
+    "pinball_q75": 1.363,
+    "empirical_iqr_coverage": 0.5401
+  },
+  "cv_metrics_oof": {
+    "pr_auc": 0.6502,
+    "roc_auc": 0.8362,
+    "brier_score": 0.1055,
+    "log_loss": 0.3513,
+    "ece": 0.0473,
+    "f1": 0.4342,
+    "accuracy": 0.8602
+  },
+  "test_metrics": {
+    "pr_auc": 0.6984,
+    "roc_auc": 0.8631,
+    "brier_score": 0.0941,
+    "log_loss": 0.3173,
+    "ece": 0.0238,
+    "f1": 0.5799,
+    "accuracy": 0.8794
+  },
+  "benchmark_rows": [
+    {
+      "model_family": "catboost",
+      "pr_auc": 0.6502,
+      "roc_auc": 0.8362,
+      "brier_score": 0.1055,
+      "log_loss": 0.3513,
+      "ece": 0.0473,
+      "f1": 0.4342,
+      "accuracy": 0.8602
+    },
+    {
+      "model_family": "rf",
+      "pr_auc": 0.5929,
+      "roc_auc": 0.8148,
+      "brier_score": 0.1155,
+      "log_loss": 0.3769,
+      "ece": 0.0557,
+      "f1": 0.2628,
+      "accuracy": 0.839
+    },
+    {
+      "model_family": "lgbm",
+      "pr_auc": 0.5718,
+      "roc_auc": 0.813,
+      "brier_score": 0.1143,
+      "log_loss": 0.3731,
+      "ece": 0.0345,
+      "f1": 0.3558,
+      "accuracy": 0.8432
+    },
+    {
+      "model_family": "logreg",
+      "pr_auc": 0.3463,
+      "roc_auc": 0.7145,
+      "brier_score": 0.1374,
+      "log_loss": 0.4342,
+      "ece": 0.0147,
+      "f1": 0.0419,
+      "accuracy": 0.8147
+    }
+  ],
+  "sweep_ids": {
+    "catboost": "tcqr632c"
+  },
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/ts6rn06w",
+  "wandb_model_artifact": "peak-age-career-forecaster:v0 (aliases: production, latest, v1-tuned)",
+  "wandb_registry_path": "wandb-registry-model/peak-age-career-forecaster"
+}
