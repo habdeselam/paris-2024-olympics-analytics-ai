@@ -1,0 +1,125 @@
+{
+  "shap_family": "catboost",
+  "top_features": [
+    {
+      "feature": "num__noc_sport_field_share",
+      "label": "NOC Sport Field Share",
+      "mean_abs_shap": 0.44302,
+      "mean_signed_shap": -0.0465
+    },
+    {
+      "feature": "hi__primary_discipline",
+      "label": "Primary Discipline",
+      "mean_abs_shap": 0.21797,
+      "mean_signed_shap": -0.00166
+    },
+    {
+      "feature": "num__is_team_athlete",
+      "label": "Is Team Athlete",
+      "mean_abs_shap": 0.17774,
+      "mean_signed_shap": 0.00239
+    },
+    {
+      "feature": "num__num_events",
+      "label": "Num Events",
+      "mean_abs_shap": 0.15843,
+      "mean_signed_shap": -0.00364
+    },
+    {
+      "feature": "num__log_noc_delegation_size",
+      "label": "Log NOC Delegation Size",
+      "mean_abs_shap": 0.15022,
+      "mean_signed_shap": 0.00062
+    },
+    {
+      "feature": "num__has_coach",
+      "label": "Has Coach",
+      "mean_abs_shap": 0.13968,
+      "mean_signed_shap": 0.00647
+    },
+    {
+      "feature": "num__noc_delegation_size",
+      "label": "NOC Delegation Size",
+      "mean_abs_shap": 0.12494,
+      "mean_signed_shap": -0.00706
+    },
+    {
+      "feature": "num__age_minus_sport_p50_sq",
+      "label": "Age Minus Sport P50 Sq",
+      "mean_abs_shap": 0.1052,
+      "mean_signed_shap": -0.01042
+    },
+    {
+      "feature": "num__age_zscore_in_sport",
+      "label": "Age Zscore In Sport",
+      "mean_abs_shap": 0.07447,
+      "mean_signed_shap": -0.02516
+    },
+    {
+      "feature": "num__age_minus_sport_p50",
+      "label": "Age Minus Sport P50",
+      "mean_abs_shap": 0.05513,
+      "mean_signed_shap": 0.02315
+    },
+    {
+      "feature": "num__age",
+      "label": "Age",
+      "mean_abs_shap": 0.04949,
+      "mean_signed_shap": -0.00049
+    },
+    {
+      "feature": "low__continent_Asia",
+      "label": "Region: Asia",
+      "mean_abs_shap": 0.04198,
+      "mean_signed_shap": -0.00233
+    },
+    {
+      "feature": "low__continent_Europe",
+      "label": "Region: Europe",
+      "mean_abs_shap": 0.03857,
+      "mean_signed_shap": 0.00045
+    },
+    {
+      "feature": "low__gender_Female",
+      "label": "Gender Female",
+      "mean_abs_shap": 0.03314,
+      "mean_signed_shap": 0.00399
+    },
+    {
+      "feature": "low__gender_Male",
+      "label": "Gender Male",
+      "mean_abs_shap": 0.0324,
+      "mean_signed_shap": 0.00302
+    },
+    {
+      "feature": "low__continent_Africa",
+      "label": "Region: Africa",
+      "mean_abs_shap": 0.02775,
+      "mean_signed_shap": 0.00352
+    },
+    {
+      "feature": "low__continent_South America",
+      "label": "Region: South America",
+      "mean_abs_shap": 0.02085,
+      "mean_signed_shap": 0.00206
+    },
+    {
+      "feature": "low__continent_North America",
+      "label": "Region: North America",
+      "mean_abs_shap": 0.01936,
+      "mean_signed_shap": 0.00064
+    },
+    {
+      "feature": "low__continent_Oceania",
+      "label": "Region: Oceania",
+      "mean_abs_shap": 0.01255,
+      "mean_signed_shap": -0.00053
+    },
+    {
+      "feature": "num__in_sport_prime_iqr",
+      "label": "In Sport Prime Iqr",
+      "mean_abs_shap": 0.00841,
+      "mean_signed_shap": -3e-05
+    }
+  ]
+}

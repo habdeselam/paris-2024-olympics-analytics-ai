@@ -1,0 +1,36 @@
+{
+  "model_family": "xgb",
+  "sweep_name": "sweep-t1-xgb-athlete-medal-v2",
+  "sweep_id": "vdvgpl2n",
+  "trial_name": "sweep-t1-xgb-trial-05",
+  "params": {
+    "colsample_bytree": 0.95,
+    "learning_rate": 0.03892,
+    "max_depth": 6,
+    "min_child_weight": 5,
+    "n_estimators": 600,
+    "reg_alpha": 1.22778,
+    "reg_lambda": 5.11586,
+    "subsample": 0.95
+  },
+  "cv_pr_auc": 0.77147,
+  "cv_summary": {
+    "pr_auc_mean": 0.77147,
+    "pr_auc_std": 0.01186,
+    "roc_auc_mean": 0.89125,
+    "roc_auc_std": 0.00827,
+    "brier_score_mean": 0.08017,
+    "brier_score_std": 0.00208,
+    "log_loss_mean": 0.27862,
+    "log_loss_std": 0.00719,
+    "ece_mean": 0.02755,
+    "ece_std": 0.00769,
+    "f1_opt_mean": 0.69934,
+    "f1_opt_std": 0.00922,
+    "lift_at_10pct_mean": 4.89644,
+    "lift_at_10pct_std": 0.11484,
+    "precision_at_10pct_mean": 0.90464,
+    "precision_at_10pct_std": 0.02125
+  },
+  "trial_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/yw9te90p"
+}

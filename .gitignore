@@ -20,6 +20,7 @@ kaggle.json
 wandb/
 .gradio/
 gradio_cached_examples/
+logs/
 
 # OS
 .DS_Store

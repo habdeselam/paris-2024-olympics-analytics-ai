@@ -1,0 +1,81 @@
+{
+  "chosen_model": "blend(catboost+rf)",
+  "members": {
+    "catboost": 0.6,
+    "rf": 0.4
+  },
+  "tuned_families": [
+    "catboost",
+    "rf"
+  ],
+  "calibration_method": "zero_intercept_temperature",
+  "temperature_coef": 1.0233,
+  "symmetry_guaranteed": true,
+  "cv_strategy": "StratifiedKFold(5-fold over unique matches + mirror augmentation inside train folds; 20% sealed test)",
+  "n_matches": 2935,
+  "n_train_val": 2348,
+  "n_test": 587,
+  "n_sports": 21,
+  "n_features": 23,
+  "cv_metrics_oof": {
+    "roc_auc": 0.6727,
+    "pr_auc": 0.6549,
+    "accuracy": 0.6265,
+    "brier_score": 0.2273,
+    "log_loss": 0.6461,
+    "ece": 0.0213
+  },
+  "test_metrics": {
+    "roc_auc": 0.7011,
+    "pr_auc": 0.7009,
+    "accuracy": 0.6491,
+    "brier_score": 0.2211,
+    "log_loss": 0.6327,
+    "ece": 0.0624
+  },
+  "benchmark_rows": [
+    {
+      "model_family": "catboost",
+      "roc_auc": 0.6718,
+      "pr_auc": 0.6534,
+      "accuracy": 0.6273,
+      "brier_score": 0.228,
+      "log_loss": 0.6479,
+      "ece": 0.0254
+    },
+    {
+      "model_family": "rf",
+      "roc_auc": 0.6651,
+      "pr_auc": 0.6476,
+      "accuracy": 0.6244,
+      "brier_score": 0.2296,
+      "log_loss": 0.651,
+      "ece": 0.0248
+    },
+    {
+      "model_family": "lgbm",
+      "roc_auc": 0.6623,
+      "pr_auc": 0.6362,
+      "accuracy": 0.6184,
+      "brier_score": 0.2303,
+      "log_loss": 0.6526,
+      "ece": 0.0216
+    },
+    {
+      "model_family": "logreg",
+      "roc_auc": 0.6476,
+      "pr_auc": 0.6312,
+      "accuracy": 0.6026,
+      "brier_score": 0.2329,
+      "log_loss": 0.6576,
+      "ece": 0.0228
+    }
+  ],
+  "sweep_ids": {
+    "rf": "azmnfn10",
+    "catboost": "aib4v48n"
+  },
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/jnzj7qw9",
+  "wandb_model_artifact": "match-win-predictor:v1 (aliases: production, latest, v2-tuned)",
+  "wandb_registry_path": "wandb-registry-model/match-win-predictor"
+}

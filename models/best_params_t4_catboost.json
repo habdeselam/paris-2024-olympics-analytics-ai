@@ -1,0 +1,26 @@
+{
+  "model_family": "catboost",
+  "sweep_name": "sweep-t4-catboost-road-to-final-v1",
+  "sweep_id": "bzf36zqy",
+  "trial_name": "sweep-t4-catboost-trial-06",
+  "baseline_cv_pr_auc": 0.7052,
+  "params": {
+    "depth": 6,
+    "iterations": 560,
+    "l2_leaf_reg": 2.71642,
+    "learning_rate": 0.02609,
+    "random_strength": 1.32016
+  },
+  "cv_pr_auc": 0.7077,
+  "cv_metrics": {
+    "pr_auc": 0.7077,
+    "roc_auc": 0.8042,
+    "brier_score": 0.1636,
+    "log_loss": 0.4938,
+    "ece": 0.0111,
+    "f1": 0.5793,
+    "accuracy": 0.7561,
+    "base_rate": 0.3402
+  },
+  "trial_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/p3j403fa"
+}

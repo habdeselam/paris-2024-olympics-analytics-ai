@@ -24,6 +24,16 @@ def require_non_empty_list(values: list[str], label: str) -> list[str]:
     return cleaned
 
 
+def resolve_artifact_ref(artifact_ref: str) -> str:
+    """Expand a short artifact ref (e.g. 'name:alias') with entity/project when present."""
+    ref = require_non_empty(artifact_ref, "artifact_ref")
+    if "/" in ref:
+        return ref
+    entity = WANDB_ENTITY.strip()
+    project = require_non_empty(WANDB_PROJECT, "project")
+    return f"{entity}/{project}/{ref}" if entity else f"{project}/{ref}"
+
+
 def init_named_run(
     name: str,
     job_type: str,
@@ -56,6 +66,41 @@ def init_named_run(
         config=config or {},
         notes=notes,
     )
+
+
+def use_named_dataset_artifact(
+    run: wandb.Run,
+    artifact_ref: str = "paris-2024-clean-dataset:v3-step1-final",
+) -> Any | None:
+    """Attach a versioned dataset artifact to a W&B run for Dataset -> Run lineage."""
+    ref = require_non_empty(artifact_ref, "artifact_ref")
+    candidates = [resolve_artifact_ref(ref)]
+    base_name = ref.split(":", 1)[0]
+    latest_ref = resolve_artifact_ref(f"{base_name}:latest")
+    if latest_ref not in candidates:
+        candidates.append(latest_ref)
+
+    for full_ref in candidates:
+        try:
+            return run.use_artifact(full_ref, type="dataset")
+        except Exception as exc:
+            print(f"  [W&B warning] Could not attach dataset artifact '{full_ref}': {exc}")
+    return None
+
+
+def create_named_sweep(sweep_config: dict[str, Any]) -> str:
+    """Create a W&B sweep enforcing an explicit non-empty sweep name."""
+    if not isinstance(sweep_config, dict):
+        raise ValueError("W&B sweep_config must be a dictionary.")
+    require_non_empty(sweep_config.get("name", ""), "sweep name")
+    project = require_non_empty(WANDB_PROJECT, "project")
+    entity = WANDB_ENTITY.strip() or None
+
+    if not os.getenv("WANDB_API_KEY"):
+        raise RuntimeError(
+            "WANDB_API_KEY is missing. Set it in your local .env file before creating a W&B sweep."
+        )
+    return wandb.sweep(sweep=sweep_config, entity=entity, project=project)
 
 
 def log_dataset_artifact(
@@ -113,22 +158,83 @@ def log_model_artifact(
     return artifact
 
 
+def log_plotly_html(run: wandb.Run, key: str, fig: Any) -> None:
+    """Log an interactive Plotly figure as wandb.Html under a validated key."""
+    clean_key = require_non_empty(key, "plotly_html_key")
+    html_str = fig.to_html(include_plotlyjs="cdn", full_html=False)
+    run.log({clean_key: wandb.Html(html_str)})
+
+
+def register_model_artifact(
+    run: wandb.Run,
+    artifact_name: str,
+    model_path: Path,
+    metadata: dict[str, Any],
+    description: str,
+    aliases: list[str],
+    registry_collection: str = "athlete-medal-predictor",
+) -> tuple[wandb.Artifact, str | None]:
+    """Log a named model artifact and attempt to link it into W&B Model Registry (v0.32+ compatible)."""
+    clean_collection = require_non_empty(registry_collection, "registry_collection")
+    clean_aliases = require_non_empty_list(aliases, "aliases")
+    artifact = log_model_artifact(
+        run=run,
+        artifact_name=artifact_name,
+        model_path=model_path,
+        metadata=metadata,
+        description=description,
+        aliases=clean_aliases,
+    )
+
+    # W&B 0.32 native registry path: wandb-registry-model/<collection>
+    try:
+        api = wandb.Api()
+        existing = []
+        try:
+            existing = [r.name for r in api.registries()]
+        except Exception:
+            existing = []
+        if "model" not in existing:
+            try:
+                api.create_registry(
+                    name="model",
+                    visibility="organization",
+                    description="Paris 2024 Olympic ML Models",
+                    artifact_types=["model"],
+                )
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    entity = WANDB_ENTITY.strip()
+    candidate_paths = [f"wandb-registry-model/{clean_collection}"]
+    if entity:
+        candidate_paths.append(f"{entity}/model-registry/{clean_collection}")
+    else:
+        candidate_paths.append(f"model-registry/{clean_collection}")
+
+    last_exc: Exception | None = None
+    for target_path in candidate_paths:
+        try:
+            run.link_artifact(artifact, target_path=target_path, aliases=clean_aliases)
+            return artifact, target_path
+        except Exception as exc:
+            last_exc = exc
+
+    print(f"  [W&B warning] Model logged as artifact but registry link skipped: {last_exc}")
+    return artifact, None
+
+
 def download_artifact(
     artifact_ref: str,
     artifact_type: str,
     target_dir: Path | None = None,
 ) -> Path:
     """Download a named W&B artifact by reference (e.g., 'paris-2024-clean-dataset:latest')."""
-    ref = require_non_empty(artifact_ref, "artifact_ref")
     art_type = require_non_empty(artifact_type, "artifact_type")
+    full_ref = resolve_artifact_ref(artifact_ref)
     api = wandb.Api()
-    full_ref = (
-        ref
-        if "/" in ref
-        else f"{WANDB_ENTITY}/{WANDB_PROJECT}/{ref}"
-        if WANDB_ENTITY
-        else f"{WANDB_PROJECT}/{ref}"
-    )
     artifact = api.artifact(full_ref, type=art_type)
     downloaded = artifact.download(root=str(target_dir) if target_dir else None)
     return Path(downloaded)

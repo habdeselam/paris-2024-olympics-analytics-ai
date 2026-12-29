@@ -1,0 +1,171 @@
+{
+  "chosen_model": "blend(catboost_log1p+rf_log1p)",
+  "members": {
+    "catboost_log1p": 0.6,
+    "rf_log1p": 0.4
+  },
+  "cv_strategy": "RepeatedStratifiedKFold(5x5 on 4 medal-tier bins)",
+  "n_nocs": 206,
+  "n_features": 19,
+  "metrics_oof": {
+    "rmse": 7.8243,
+    "mae": 2.3158,
+    "rmsle": 0.4731,
+    "r2": 0.6964,
+    "spearman_rho": 0.8233,
+    "medalling_f1": 0.8601
+  },
+  "q80_log_conformal": 0.6062,
+  "residual_log_std": 0.4742,
+  "benchmark_rows": [
+    {
+      "model_family": "catboost_log1p",
+      "rmse": 7.7702,
+      "mae": 2.2277,
+      "rmsle": 0.4769,
+      "r2": 0.7006,
+      "spearman_rho": 0.821,
+      "medalling_f1": 0.8586
+    },
+    {
+      "model_family": "rf_log1p",
+      "rmse": 8.0992,
+      "mae": 2.4693,
+      "rmsle": 0.4786,
+      "r2": 0.6747,
+      "spearman_rho": 0.8211,
+      "medalling_f1": 0.8601
+    },
+    {
+      "model_family": "lgbm_log1p",
+      "rmse": 8.032,
+      "mae": 2.4456,
+      "rmsle": 0.4817,
+      "r2": 0.68,
+      "spearman_rho": 0.8159,
+      "medalling_f1": 0.8646
+    },
+    {
+      "model_family": "ridge_log1p",
+      "rmse": 12.4912,
+      "mae": 2.8916,
+      "rmsle": 0.4729,
+      "r2": 0.2261,
+      "spearman_rho": 0.8241,
+      "medalling_f1": 0.8431
+    },
+    {
+      "model_family": "tweedie",
+      "rmse": 11.8162,
+      "mae": 3.1168,
+      "rmsle": 0.562,
+      "r2": 0.3075,
+      "spearman_rho": 0.8055,
+      "medalling_f1": 0.7448
+    },
+    {
+      "model_family": "poisson",
+      "rmse": 10.0649,
+      "mae": 3.0984,
+      "rmsle": 0.5946,
+      "r2": 0.4976,
+      "spearman_rho": 0.8056,
+      "medalling_f1": 0.6643
+    }
+  ],
+  "top_overperformers": [
+    {
+      "country_code": "PRK",
+      "country": "DPR Korea",
+      "actual_medals": 6,
+      "expected_medals_oof": 0.5,
+      "overperformance_delta": 5.5,
+      "overperformance_ratio": 4.667,
+      "overperformance_z": 3.25
+    },
+    {
+      "country_code": "KEN",
+      "country": "Kenya",
+      "actual_medals": 11,
+      "expected_medals_oof": 2.23,
+      "overperformance_delta": 8.77,
+      "overperformance_ratio": 3.715,
+      "overperformance_z": 2.77
+    },
+    {
+      "country_code": "GEO",
+      "country": "Georgia",
+      "actual_medals": 7,
+      "expected_medals_oof": 1.37,
+      "overperformance_delta": 5.63,
+      "overperformance_ratio": 3.376,
+      "overperformance_z": 2.57
+    },
+    {
+      "country_code": "IRI",
+      "country": "IR Iran",
+      "actual_medals": 12,
+      "expected_medals_oof": 2.91,
+      "overperformance_delta": 9.09,
+      "overperformance_ratio": 3.325,
+      "overperformance_z": 2.53
+    },
+    {
+      "country_code": "CHN",
+      "country": "China",
+      "actual_medals": 91,
+      "expected_medals_oof": 28.41,
+      "overperformance_delta": 62.59,
+      "overperformance_ratio": 3.128,
+      "overperformance_z": 2.41
+    },
+    {
+      "country_code": "LCA",
+      "country": "Saint Lucia",
+      "actual_medals": 2,
+      "expected_medals_oof": 0.07,
+      "overperformance_delta": 1.93,
+      "overperformance_ratio": 2.804,
+      "overperformance_z": 2.18
+    },
+    {
+      "country_code": "KGZ",
+      "country": "Kyrgyzstan",
+      "actual_medals": 6,
+      "expected_medals_oof": 1.5,
+      "overperformance_delta": 4.5,
+      "overperformance_ratio": 2.8,
+      "overperformance_z": 2.17
+    },
+    {
+      "country_code": "GRN",
+      "country": "Grenada",
+      "actual_medals": 2,
+      "expected_medals_oof": 0.1,
+      "overperformance_delta": 1.9,
+      "overperformance_ratio": 2.727,
+      "overperformance_z": 2.12
+    },
+    {
+      "country_code": "KOR",
+      "country": "Korea",
+      "actual_medals": 32,
+      "expected_medals_oof": 11.51,
+      "overperformance_delta": 20.49,
+      "overperformance_ratio": 2.638,
+      "overperformance_z": 2.05
+    },
+    {
+      "country_code": "ALB",
+      "country": "Albania",
+      "actual_medals": 2,
+      "expected_medals_oof": 0.15,
+      "overperformance_delta": 1.85,
+      "overperformance_ratio": 2.609,
+      "overperformance_z": 2.02
+    }
+  ],
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/3h2ty5un",
+  "wandb_model_artifact": "delegation-medal-forecaster:v1 (aliases: production, latest, v1-final)",
+  "wandb_registry_path": "wandb-registry-model/delegation-medal-forecaster"
+}
