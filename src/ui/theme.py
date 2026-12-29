@@ -1618,7 +1618,7 @@ html, body {
 .page-body.page-scrollable {
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    padding: 0 4px 20px 0 !important;
+    padding: 0 6px 22px 0 !important;
     gap: 12px !important;
     display: flex !important;
     flex-direction: column !important;
@@ -1628,16 +1628,134 @@ html, body {
     display: none !important;
 }
 
-.page-body.page-scrollable .viz-card {
-    height: auto !important;
-    min-height: 0 !important;
-    overflow: visible !important;
-    flex: 0 0 auto !important;
-    padding: 12px 14px !important;
+/* Force crisp light-mode form surfaces & readable ink inside ML Studio (beats OS dark mode) */
+.page-body.page-scrollable .block,
+.page-body.page-scrollable .form,
+.page-body.page-scrollable .wrap,
+.page-body.page-scrollable fieldset,
+.page-body.page-scrollable .accordion,
+.page-body.page-scrollable .label-wrap,
+.page-body.page-scrollable .input-container {
+    background: var(--bg-surface) !important;
+    color: var(--ink-primary) !important;
+    border-color: var(--border-subtle) !important;
+    box-shadow: none !important;
 }
 
-.page-body.page-scrollable .viz-card > div:not(.card-header) {
+.page-body.page-scrollable .block.padded {
+    background: var(--bg-surface) !important;
+}
+
+.page-body.page-scrollable label > span,
+.page-body.page-scrollable span[data-testid="block-info"],
+.page-body.page-scrollable .label-wrap span,
+.page-body.page-scrollable .head span,
+.page-body.page-scrollable .min_value,
+.page-body.page-scrollable .max_value {
+    color: #334155 !important;
+    font-weight: 600 !important;
+    background: transparent !important;
+}
+
+.page-body.page-scrollable input[type="text"],
+.page-body.page-scrollable input[type="number"],
+.page-body.page-scrollable textarea,
+.page-body.page-scrollable .wrap-inner,
+.page-body.page-scrollable select {
+    background: #F8FAFC !important;
+    color: #0F172A !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 8px !important;
+}
+
+.page-body.page-scrollable input::placeholder,
+.page-body.page-scrollable textarea::placeholder {
+    color: #64748B !important;
+    opacity: 1 !important;
+}
+
+.page-body.page-scrollable .options,
+.page-body.page-scrollable ul.options,
+.page-body.page-scrollable [role="listbox"] {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    border: 1px solid #CBD5E1 !important;
+    box-shadow: var(--shadow-popover) !important;
+}
+
+.page-body.page-scrollable [role="option"] {
+    background: #FFFFFF !important;
+    color: #1E293B !important;
+}
+
+.page-body.page-scrollable [role="option"]:hover,
+.page-body.page-scrollable [role="option"][aria-selected="true"] {
+    background: rgba(15, 92, 110, 0.10) !important;
+    color: #0F4C5C !important;
+}
+
+.page-body.page-scrollable label.svelte-1cl284s,
+.page-body.page-scrollable fieldset label {
+    background: #F1F5F9 !important;
+    color: #334155 !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 7px !important;
+}
+
+.page-body.page-scrollable fieldset label.selected,
+.page-body.page-scrollable fieldset label:has(input:checked) {
+    background: var(--brand-primary) !important;
+    color: #FFFFFF !important;
+    border-color: var(--brand-primary) !important;
+}
+
+.page-body.page-scrollable fieldset label.selected span,
+.page-body.page-scrollable fieldset label:has(input:checked) span {
+    color: #FFFFFF !important;
+}
+
+.page-body.page-scrollable input[type="checkbox"] {
+    accent-color: var(--brand-primary) !important;
+}
+
+.page-body.page-scrollable input[type="range"] {
+    accent-color: var(--brand-primary) !important;
+}
+
+.page-body.page-scrollable .card-toggle label {
+    background: transparent !important;
+    border-color: transparent !important;
+    color: var(--ink-muted) !important;
+}
+
+.page-body.page-scrollable .card-toggle label.selected,
+.page-body.page-scrollable .card-toggle label:has(input:checked) {
+    background: #FFFFFF !important;
+    border-color: var(--border-subtle) !important;
+    color: #0F4C5C !important;
+}
+
+.page-body.page-scrollable .card-toggle label.selected span,
+.page-body.page-scrollable .card-toggle label:has(input:checked) span {
+    color: #0F4C5C !important;
+}
+
+.page-body.page-scrollable .viz-card {
     height: auto !important;
+    min-height: fit-content !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    padding: 12px 14px !important;
+    background: var(--bg-surface) !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+.page-body.page-scrollable .viz-card > div:not(.card-header),
+.page-body.page-scrollable .viz-card > div:not(.card-header) > div {
+    height: auto !important;
+    max-height: none !important;
     overflow: visible !important;
     flex: 0 0 auto !important;
 }
@@ -1648,6 +1766,50 @@ html, body {
     height: auto !important;
     max-height: none !important;
     overflow: visible !important;
+    width: 100% !important;
+}
+
+/* Explicit equal/proportional CSS Grids for ML Studio rows (never squish!) */
+.ml-grid-4-8 {
+    display: grid !important;
+    grid-template-columns: minmax(0, 4.2fr) minmax(0, 7.8fr) !important;
+    gap: 12px !important;
+    align-items: start !important;
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+.ml-grid-5-7 {
+    display: grid !important;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important;
+    gap: 12px !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+.ml-grid-6-6 {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    gap: 12px !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+.ml-grid-7-5 {
+    display: grid !important;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr) !important;
+    gap: 12px !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+.ml-grid-4-8 > *, .ml-grid-5-7 > *, .ml-grid-6-6 > *, .ml-grid-7-5 > * {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
 }
 
 .ml-plot-box {
@@ -1656,7 +1818,7 @@ html, body {
 }
 
 .ml-plot-tall {
-    min-height: 385px !important;
+    min-height: 395px !important;
     width: 100% !important;
 }
 
@@ -1665,7 +1827,7 @@ html, body {
     width: 100% !important;
 }
 
-/* Editorial pill sub-tabs */
+/* Editorial pill sub-tabs — NEVER override display on .tabitem so Gradio hides inactive tabs! */
 .ml-subtabs {
     background: transparent !important;
     border: none !important;
@@ -1674,7 +1836,8 @@ html, body {
     margin: 0 !important;
 }
 
-.ml-subtabs .tab-nav {
+.ml-subtabs .tab-nav,
+.ml-subtabs [role="tablist"] {
     display: flex !important;
     flex-wrap: wrap !important;
     gap: 6px !important;
@@ -1686,7 +1849,8 @@ html, body {
     margin-bottom: 12px !important;
 }
 
-.ml-subtabs .tab-nav button {
+.ml-subtabs .tab-nav button,
+.ml-subtabs [role="tab"] {
     border: 1px solid transparent !important;
     border-radius: 7px !important;
     background: transparent !important;
@@ -1698,26 +1862,96 @@ html, body {
     transition: all 140ms ease !important;
 }
 
-.ml-subtabs .tab-nav button:hover {
+.ml-subtabs .tab-nav button:hover,
+.ml-subtabs [role="tab"]:hover {
     background: var(--bg-muted) !important;
     color: var(--ink-primary) !important;
 }
 
-.ml-subtabs .tab-nav button.selected {
+.ml-subtabs .tab-nav button.selected,
+.ml-subtabs [role="tab"][aria-selected="true"] {
     background: var(--brand-primary) !important;
     color: #FFFFFF !important;
     font-weight: 600 !important;
     box-shadow: 0 1px 3px rgba(15, 92, 110, 0.25) !important;
 }
 
-.ml-subtabs .tabitem {
+.ml-subtabs .tabitem,
+.ml-subtabs [role="tabpanel"] {
     border: none !important;
     background: transparent !important;
     padding: 0 !important;
     margin: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 12px !important;
+}
+
+.ml-subtabs .tabitem > div {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* Counterfactual aligned button row (higher specificity beats .viz-card > div) */
+.page-body.page-scrollable .viz-card > div.cf-btn-row,
+.page-body.page-scrollable .viz-card > div > div.cf-btn-row,
+.cf-btn-row {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+    align-items: stretch !important;
+}
+
+.page-body.page-scrollable .viz-card .cf-btn-row > *,
+.page-body.page-scrollable .viz-card .cf-btn-row > button,
+.cf-btn-row > * {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    flex: unset !important;
+}
+
+/* Override Gradio inline flex-shrink/wrap inside scrollable ML control forms */
+.page-body.page-scrollable .block {
+    min-height: fit-content !important;
+    overflow: visible !important;
+}
+
+.page-body.page-scrollable fieldset .wrap {
+    flex-wrap: wrap !important;
+    min-height: fit-content !important;
+    overflow: visible !important;
+}
+
+.page-body.page-scrollable .kpi-card {
+    min-width: 0 !important;
+}
+
+.page-body.page-scrollable .kpi-label {
+    font-size: 10px !important;
+}
+
+/* Feedback single-row grid */
+.feedback-strip {
+    display: grid !important;
+    grid-template-columns: auto minmax(160px, 1fr) auto auto auto !important;
+    align-items: center !important;
+    gap: 8px !important;
+    background: var(--bg-subtle) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 10px !important;
+    padding: 8px 12px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+.feedback-strip .block,
+.feedback-strip .form,
+.feedback-strip .html-container {
+    background: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-width: 0 !important;
 }
 
 /* Legend Preset Strip */
@@ -2160,8 +2394,8 @@ html, body {
 .lineage-link:hover { text-decoration: underline; }
 
 @media (max-width: 959px) {
-    .cf-grid, .lineage-ribbon, .duel-banner {
-        grid-template-columns: 1fr;
+    .cf-grid, .cf-btn-row, .lineage-ribbon, .duel-banner, .ml-grid-4-8, .ml-grid-5-7, .ml-grid-6-6, .ml-grid-7-5, .feedback-strip {
+        grid-template-columns: 1fr !important;
     }
     .ml-row {
         flex-direction: column !important;

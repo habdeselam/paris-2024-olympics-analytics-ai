@@ -230,9 +230,9 @@ def _render_duel_table_html(duel: dict[str, Any]) -> str:
         for lbl, va, vb in metrics
     )
     return f"""
-    <div class="stars-scroll" style="max-height:330px;">
-      <table class="results-table" style="table-layout:auto;">
-        <thead><tr><th>Pre-Games Signal</th><th class="num">{html.escape(duel['name_a'].split('(')[0].strip()[:14])}</th><th class="num">{html.escape(duel['name_b'].split('(')[0].strip()[:14])}</th></tr></thead>
+    <div class="stars-scroll" style="max-height:330px;width:100%;">
+      <table class="results-table" style="width:100%;table-layout:fixed;">
+        <thead><tr><th style="width:44%;">Pre-Games Signal</th><th class="num" style="width:28%;">{html.escape(duel['name_a'].split('(')[0].strip()[:18])}</th><th class="num" style="width:28%;">{html.escape(duel['name_b'].split('(')[0].strip()[:18])}</th></tr></thead>
         <tbody>{rows_html}</tbody>
       </table>
     </div>
@@ -293,22 +293,22 @@ def _render_delegation_hero_html(noc_label: str, sim: dict[str, Any], actual_med
     return f"""
     <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:8px;">
       <div class="kpi-card">
-        <div class="kpi-head"><span class="kpi-label">Expected Medals</span><span class="kpi-chip kpi-chip--teal">Forecast</span></div>
+        <div class="kpi-head"><span class="kpi-label">Expected</span><span class="kpi-chip kpi-chip--teal">Forecast</span></div>
         <div class="kpi-value">{sim['expected_medals']:.1f}</div>
         <div class="kpi-sub">{html.escape(noc_label)}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-head"><span class="kpi-label">80% Conformal Band</span><span class="kpi-chip kpi-chip--gold">OOF-Cal</span></div>
+        <div class="kpi-head"><span class="kpi-label">80% Band</span><span class="kpi-chip kpi-chip--gold">OOF-Cal</span></div>
         <div class="kpi-value">{sim['conformal_low']:.0f}&ndash;{sim['conformal_high']:.0f}</div>
-        <div class="kpi-sub">Finite-sample log residual</div>
+        <div class="kpi-sub">Conformal log residual</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-head"><span class="kpi-label">Projected Rank</span><span class="kpi-chip kpi-chip--neutral">/ 206</span></div>
+        <div class="kpi-head"><span class="kpi-label">Proj. Rank</span><span class="kpi-chip kpi-chip--neutral">/ 206</span></div>
         <div class="kpi-value">#{sim['projected_rank']}</div>
         <div class="kpi-sub">vs 2024 medal table</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-head"><span class="kpi-label">Closest Real Peer</span><span class="kpi-chip kpi-chip--neutral">{html.escape(sim['closest_peer_noc'])}</span></div>
+        <div class="kpi-head"><span class="kpi-label">Closest Peer</span><span class="kpi-chip kpi-chip--neutral">{html.escape(sim['closest_peer_noc'])}</span></div>
         <div class="kpi-value" style="font-size:17px;">{html.escape(sim['closest_peer_country'][:14])}</div>
         <div class="kpi-sub">Won {sim['closest_peer_actual']} medals</div>
       </div>
@@ -350,6 +350,7 @@ def _render_mlops_kpis_html(kpi: dict[str, Any], meta: dict[str, Any], cl_meta: 
     drift_status = kpi["drift_status"]
     drift_tone = "alert" if drift_status == "Drift Alert" else ("gold" if drift_status == "Watch" else "teal")
     sync_tone = "teal" if "Synced" in kpi["sync_mode"] else "neutral"
+    sync_short = "Synced" if "Synced" in kpi["sync_mode"] else "Buffered"
     return f"""
     <div class="kpi-grid">
       <div class="kpi-card">
@@ -358,7 +359,7 @@ def _render_mlops_kpis_html(kpi: dict[str, Any], meta: dict[str, Any], cl_meta: 
         <div class="kpi-sub">PR-AUC {pr:.3f} &middot; &rho; {rho:.3f} &middot; {k_arch} clusters</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-head"><span class="kpi-label">Live Queries Logged</span><span class="kpi-chip kpi-chip--{sync_tone}">{html.escape(kpi['sync_mode'][:14])}</span></div>
+        <div class="kpi-head"><span class="kpi-label">Live Queries</span><span class="kpi-chip kpi-chip--{sync_tone}">{sync_short}</span></div>
         <div class="kpi-value">{kpi['total_queries']:,}</div>
         <div class="kpi-sub">{kpi['unsynced_count']} pending buffer sync</div>
       </div>
@@ -494,8 +495,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
                         preset["label"], size="sm", elem_classes=["legend-chip-btn"], scale=0, min_width=60
                     )
 
-            with gr.Row(elem_classes=["ml-row"]):
-                # Left Controls
+            with gr.Row(elem_classes=["ml-grid-4-8"]):
                 with gr.Column(scale=4, elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title" style="margin-bottom:6px;">Athlete Profile (Pre-Games)</div>')
                     real_picker = gr.Dropdown(
@@ -554,17 +554,17 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
                     with gr.Column(elem_classes=["viz-card"]):
                         gr.HTML('<div class="card-title" style="margin-bottom:8px;">Counterfactual &ldquo;Path to Podium&rdquo; (Immutable traits locked)</div>')
                         cf_html = gr.HTML(value=_render_counterfactual_cards_html(init_cf))
-                        with gr.Row():
-                            apply_cf_1 = gr.Button("Apply Lever 1", size="sm", elem_classes=["ml-sec-btn"])
-                            apply_cf_2 = gr.Button("Apply Lever 2", size="sm", elem_classes=["ml-sec-btn"])
-                            apply_cf_3 = gr.Button("Apply Lever 3", size="sm", elem_classes=["ml-sec-btn"])
+                        with gr.Row(elem_classes=["cf-btn-row"]):
+                            apply_cf_1 = gr.Button("Apply Lever 1", size="sm", elem_classes=["ml-sec-btn"], scale=1, min_width=80)
+                            apply_cf_2 = gr.Button("Apply Lever 2", size="sm", elem_classes=["ml-sec-btn"], scale=1, min_width=80)
+                            apply_cf_3 = gr.Button("Apply Lever 3", size="sm", elem_classes=["ml-sec-btn"], scale=1, min_width=80)
 
                     with gr.Row(elem_classes=["feedback-strip"]):
-                        gr.HTML('<span style="font-size:11.5px;font-weight:600;color:#334155;white-space:nowrap;">Log feedback to W&amp;B:</span>')
-                        fb_note = gr.Textbox(placeholder="Optional note (e.g., injury, form, upset)…", show_label=False, container=False, scale=4)
+                        gr.HTML('<span style="font-size:11px;font-weight:600;color:#334155;white-space:nowrap;">W&amp;B Feedback:</span>')
+                        fb_note = gr.Textbox(placeholder="Optional note (injury, form, upset)…", show_label=False, container=False)
                         fb_up = gr.Button("Looks Accurate", size="sm", elem_classes=["ml-sec-btn"], scale=0)
                         fb_down = gr.Button("Surprising / Off", size="sm", elem_classes=["ml-alert-btn"], scale=0)
-                        fb_status = gr.HTML('<span style="font-size:10.5px;color:#64748B;">Ready</span>', elem_classes=[])
+                        fb_status = gr.HTML('<span style="font-size:10.5px;color:#64748B;white-space:nowrap;">Ready</span>')
 
         # ==================== SUB-TAB 6B ====================
         with gr.Tab("Head-to-Head Duel"):
@@ -586,7 +586,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
             with gr.Column(elem_classes=["viz-card"]):
                 duel_banner_html = gr.HTML(value=_render_duel_banner_html(init_duel))
-            with gr.Row(elem_classes=["ml-row"]):
+            with gr.Row(elem_classes=["ml-grid-7-5"]):
                 with gr.Column(scale=7, elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title" style="margin-bottom:4px;">Differential SHAP Tug-of-War (&Delta;SHAP = A &minus; B)</div>')
                     duel_plot = gr.Plot(value=init_duel["duel_shap_fig"], show_label=False, container=False, elem_classes=["ml-plot-box"])
@@ -615,7 +615,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
                     elem_classes=["ml-plot-tall"],
                 )
 
-            with gr.Row(elem_classes=["ml-row"]):
+            with gr.Row(elem_classes=["ml-grid-5-7"]):
                 with gr.Column(scale=5, elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title" style="margin-bottom:6px;">Find Your Olympic Twin (11,113 Indexed)</div>')
                     with gr.Row():
@@ -646,7 +646,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
             init_alg = forecaster.noc_profiles.get("ALG", list(forecaster.noc_profiles.values())[0])
             init_sim = forecaster.simulate_delegation(init_alg)
 
-            with gr.Row(elem_classes=["ml-row"]):
+            with gr.Row(elem_classes=["ml-grid-5-7"]):
                 with gr.Column(scale=5, elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title" style="margin-bottom:6px;">Build Your Delegation (Pre-Games Levers)</div>')
                     with gr.Row():
@@ -671,7 +671,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
                     gr.HTML('<div class="card-title" style="margin-bottom:2px;">Marginal Lever Sensitivity (&Delta; Expected Medals)</div>')
                     dl_sens_plot = gr.Plot(value=forecaster.plot_sensitivity_bar(init_sim), show_label=False, container=False, elem_classes=["ml-plot-compact"])
 
-            with gr.Row(elem_classes=["ml-row"]):
+            with gr.Row(elem_classes=["ml-grid-6-6"]):
                 with gr.Column(scale=6, elem_classes=["viz-card"]):
                     with gr.Row(elem_classes=["card-header"]):
                         gr.HTML('<div class="card-title">Actual vs Expected Medals (206 NOCs, Out-of-Fold)</div>', elem_classes=["card-title-wrap"])
@@ -978,7 +978,7 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
                 flush_btn = gr.Button("Flush to W&B Now", size="sm", elem_classes=["ml-cta-btn"], scale=0)
                 mon_status = gr.HTML(f'<span class="status-pill-ok">{html.escape(kpi["sync_mode"])}</span>')
 
-            with gr.Row(elem_classes=["ml-row"]):
+            with gr.Row(elem_classes=["ml-grid-6-6"]):
                 with gr.Column(scale=6, elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title" style="margin-bottom:4px;">Feature Drift PSI (Live vs Paris 2024 Train)</div>')
                     psi_plot = gr.Plot(value=plot_psi_drift_bar(kpi["drift_report"]), show_label=False, container=False, elem_classes=["ml-plot-box"])
@@ -1013,7 +1013,7 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
                     show_label=False, container=False, elem_classes=["ml-plot-tall"],
                 )
 
-            with gr.Row(elem_classes=["ml-row"]):
+            with gr.Row(elem_classes=["ml-grid-6-6"]):
                 with gr.Column(scale=6, elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title" style="margin-bottom:6px;">Global SHAP Feature Importance (Task 1 Champion)</div>')
                     gr.HTML(value=_render_shap_global_card_html())

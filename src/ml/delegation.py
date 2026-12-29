@@ -489,7 +489,7 @@ class DelegationForecaster:
             show_top_legend=False,
         )
         if scope != "small":
-            fig.update_layout(xaxis=dict(type="linear", range=[-2, max_v * 1.08]), yaxis=dict(type="linear", range=[-2, max_v * 1.08]))
+            fig.update_layout(xaxis=dict(type="linear", range=[-4, max_v * 1.10]), yaxis=dict(type="linear", range=[-4, max_v * 1.18]))
         return fig
 
     def plot_sensitivity_bar(self, sim_result: dict[str, Any]) -> go.Figure:

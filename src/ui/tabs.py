@@ -129,6 +129,7 @@ INITIAL_RESIZE_JS = """() => {
     if (!window.Plotly) return;
     const scope = root || document.querySelector(".page-body.page-active") || document;
     scope.querySelectorAll('[data-testid="plotly"].js-plotly-plot').forEach((gd) => {
+      if (!gd.offsetParent) return;
       const box = gd.parentElement || gd;
       const rect = box.getBoundingClientRect();
       const w = Math.floor(rect.width);
@@ -136,7 +137,12 @@ INITIAL_RESIZE_JS = """() => {
       if (w < 60 || h < 60) return;
       const curW = Math.floor(gd._fullLayout?.width || 0);
       const curH = Math.floor(gd._fullLayout?.height || 0);
-      if (Math.abs(curW - w) > 2 || Math.abs(curH - h) > 2) {
+      const inScroll = !!gd.closest(".page-scrollable");
+      if (inScroll) {
+        if (Math.abs(curW - w) > 6) {
+          try { window.Plotly.relayout(gd, { width: w }); } catch (e) {}
+        }
+      } else if (Math.abs(curW - w) > 2 || Math.abs(curH - h) > 2) {
         try {
           window.Plotly.relayout(gd, { width: w, height: h });
         } catch (e) {
@@ -183,20 +189,16 @@ INITIAL_RESIZE_JS = """() => {
   if (!window.__parisObserversReady) {
     window.__parisObserversReady = true;
     let resizeTimer = null;
-    const scheduleFit = (delay = 40) => {
+    const scheduleFit = (delay = 90) => {
       if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => fitPlots(), delay);
+      resizeTimer = setTimeout(() => requestAnimationFrame(() => fitPlots()), delay);
     };
     const ws = document.querySelector(".main-workspace") || document.body;
     if (window.ResizeObserver) {
-      const ro = new ResizeObserver(() => scheduleFit(40));
+      const ro = new ResizeObserver(() => scheduleFit(90));
       ro.observe(ws);
     }
-    if (window.MutationObserver) {
-      const mo = new MutationObserver(() => scheduleFit(60));
-      mo.observe(ws, { childList: true, subtree: true });
-    }
-    window.addEventListener("resize", () => scheduleFit(50));
+    window.addEventListener("resize", () => scheduleFit(90));
   }
 
   requestAnimationFrame(() => fitPlots());

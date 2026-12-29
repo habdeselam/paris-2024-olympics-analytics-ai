@@ -553,7 +553,7 @@ def plot_duel_shap_plotly(
             x=vals,
             orientation="h",
             marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
-            text=[f"{name_a[:12]} +{v:.2f}" if v >= 0 else f"{name_b[:12]} +{abs(v):.2f}" for v in vals],
+            text=[f"+{v:.2f}" if v >= 0 else f"−{abs(v):.2f}" for v in vals],
             textposition="outside",
             textfont=dict(size=9.5, color="#1E293B", family=PLOTLY_FONT_FAMILY),
             hovertemplate="<b>%{y}</b><br>ΔSHAP (A−B): %{x:+.3f} log-odds<extra></extra>",
@@ -563,15 +563,16 @@ def plot_duel_shap_plotly(
     apply_editorial_layout(
         fig,
         height=340,
-        margin=dict(l=8, r=32, t=18, b=34),
+        margin=dict(l=12, r=48, t=18, b=46),
         xaxis=dict(
             title=dict(
-                text=f"← Favors {name_b} (Gold)  |  ΔSHAP (log-odds)  |  Favors {name_a} (Teal) →",
+                text=f"← {name_b[:16]} (Gold)  |  ΔSHAP (log-odds)  |  {name_a[:16]} (Teal) →",
                 font=dict(size=10, color="#64748B"),
             ),
-            range=[-max_abs * 1.48, max_abs * 1.48],
+            range=[-max_abs * 1.38, max_abs * 1.38],
             gridcolor="#EDF2F7",
             zeroline=False,
+            automargin=True,
             tickfont=dict(size=9.5, color="#64748B"),
         ),
         yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),

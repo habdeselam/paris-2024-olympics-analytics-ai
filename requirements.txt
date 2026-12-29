@@ -5,6 +5,9 @@ plotly
 scikit-learn
 xgboost
 lightgbm
+catboost
+scipy
+matplotlib
 shap
 gradio
 wandb

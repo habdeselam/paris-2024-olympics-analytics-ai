@@ -539,18 +539,18 @@ class LiveInferenceMonitor:
                 pred_str = f"{pred * 100:.1f}%"
             else:
                 pred_str = str(pred)
-            rows.append(
-                {
-                    "Time (UTC)": str(e["timestamp_utc"])[11:19],
-                    "Tool": str(e["task"]).title(),
-                    "Profile": str(e["profile_summary"])[:42],
-                    "Output": pred_str,
-                    "Conformal": str(e["conformal_label"])[:24],
-                    "Latency (ms)": f"{float(e['latency_ms']):.1f}",
-                    "Feedback": str(e.get("feedback") or "—").title(),
-                    "Sync": "Synced" if e.get("wandb_synced") else "Buffered",
-                }
-            )
+        rows.append(
+            {
+                "Time": str(e["timestamp_utc"])[11:19],
+                "Tool": str(e["task"]).title(),
+                "Profile": str(e["profile_summary"])[:38],
+                "Output": pred_str,
+                "Conformal": str(e["conformal_label"])[:22],
+                "ms": f"{float(e['latency_ms']):.0f}",
+                "Vote": str(e.get("feedback") or "—").title(),
+                "Sync": "Synced" if e.get("wandb_synced") else "Buffered",
+            }
+        )
         return pd.DataFrame(rows)
 
     def simulate_drift_burst(self, predictor: Any, n: int = 15) -> int:
@@ -637,26 +637,28 @@ def plot_psi_drift_bar(drift_report: dict[str, Any]) -> go.Figure:
         "#B91C1C" if r["status"] == "Drift Alert" else ("#C59B27" if r["status"] == "Watch" else ("#0F5C6E" if r["status"] == "Stable" else "#94A3B8"))
         for r in rows
     ]
-    max_x = max(max(psis), 0.30) * 1.18
+    max_x = max(max(psis), 0.32) * 1.28
     fig = go.Figure(
         go.Bar(
             y=labels,
             x=psis,
             orientation="h",
             marker=dict(color=colors),
-            text=[f"{v:.3f} ({r['status']})" for v, r in zip(psis, rows)],
+            text=[f"{v:.2f} · {r['status'].replace('Drift Alert', 'Alert')}" for v, r in zip(psis, rows)],
             textposition="outside",
             textfont=dict(size=9.5, color="#1E293B", family=PLOTLY_FONT_FAMILY),
             hovertemplate="<b>%{y}</b><br>PSI: %{x:.4f}<extra></extra>",
         )
     )
-    fig.add_vline(x=0.10, line_dash="dash", line_color="#C59B27", line_width=1.2, annotation_text="Watch (0.10)", annotation_position="top")
-    fig.add_vline(x=0.25, line_dash="dash", line_color="#B91C1C", line_width=1.2, annotation_text="Alert (0.25)", annotation_position="top")
+    fig.add_vline(x=0.10, line_dash="dash", line_color="#C59B27", line_width=1.2)
+    fig.add_vline(x=0.25, line_dash="dash", line_color="#B91C1C", line_width=1.2)
+    fig.add_annotation(x=0.10, y=1.04, yref="paper", text="0.10", showarrow=False, font=dict(size=9, color="#85630D"), xanchor="center")
+    fig.add_annotation(x=0.25, y=1.04, yref="paper", text="0.25 Alert", showarrow=False, font=dict(size=9, color="#991B1B"), xanchor="left", xshift=4)
     apply_editorial_layout(
         fig,
         height=320,
-        margin=dict(l=8, r=40, t=28, b=34),
-        xaxis=dict(title="Population Stability Index (PSI vs Paris 2024 Train)", range=[0, max_x], gridcolor="#EDF2F7"),
+        margin=dict(l=8, r=74, t=30, b=40),
+        xaxis=dict(title="PSI (vs Paris 2024 Train)", range=[0, max_x], gridcolor="#EDF2F7", automargin=True),
         yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
     )
     return fig
@@ -777,9 +779,10 @@ def plot_model_arena_comparison(
                 fig.add_trace(go.Scatter(x=g["k"], y=g["silhouette"], mode="lines+markers", name=algo, line=dict(width=2.2)))
         apply_editorial_layout(
             fig,
-            height=340,
-            xaxis=dict(title="Number of Sport Archetype Clusters (k)", gridcolor="#EDF2F7"),
-            yaxis=dict(title="Silhouette Score (higher = better)", gridcolor="#EDF2F7"),
+            height=345,
+            margin=dict(l=62, r=20, t=34, b=48),
+            xaxis=dict(title="Number of Sport Archetype Clusters (k)", automargin=True, gridcolor="#EDF2F7"),
+            yaxis=dict(title=dict(text="Silhouette Score", standoff=10), automargin=True, gridcolor="#EDF2F7"),
             show_top_legend=True,
         )
         return fig
@@ -794,30 +797,38 @@ def plot_model_arena_comparison(
             fig.add_trace(go.Bar(x=labels, y=rho, name="Spearman ρ (higher better)", marker=dict(color="#C59B27"), text=[f"{v:.3f}" for v in rho], textposition="outside"))
         apply_editorial_layout(
             fig,
-            height=340,
+            height=345,
+            margin=dict(l=62, r=20, t=34, b=52),
             barmode="group",
-            xaxis=dict(title="206-NOC Delegation Regression Family", gridcolor="#EDF2F7"),
-            yaxis=dict(title="Score", gridcolor="#EDF2F7"),
+            xaxis=dict(title="206-NOC Delegation Regression Family", automargin=True, gridcolor="#EDF2F7"),
+            yaxis=dict(title=dict(text="Score", standoff=10), range=[0, 1.05], automargin=True, gridcolor="#EDF2F7"),
             show_top_legend=True,
         )
         return fig
 
     # Default: Task 1 Classifier Arena
+    short_map = {
+        "catboost": "CatBoost",
+        "rf": "RF",
+        "lgbm": "LightGBM",
+        "xgb": "XGBoost",
+        "logreg": "LogReg",
+    }
     results = list(baseline_json.get("results", []))
-    labels = [r["model_family"].upper() for r in results]
+    labels = [short_map.get(r["model_family"], r["model_family"].upper()) for r in results]
     pr_vals = [float(r["cv_pr_auc_mean"]) for r in results]
     roc_vals = [float(r["cv_roc_auc_mean"]) for r in results]
 
     if metadata_json.get("oof_ensemble_metrics"):
-        labels.append("ENSEMBLE v2\n(OOF)")
+        labels.append("Ens. v2 OOF")
         pr_vals.append(float(metadata_json["oof_ensemble_metrics"]["pr_auc"]))
         roc_vals.append(float(metadata_json["oof_ensemble_metrics"]["roc_auc"]))
     if metadata_json.get("test_metrics_calibrated"):
-        labels.append("ENSEMBLE v2\n(Sealed Test)")
+        labels.append("Ens. v2 Test")
         pr_vals.append(float(metadata_json["test_metrics_calibrated"]["pr_auc"]))
         roc_vals.append(float(metadata_json["test_metrics_calibrated"]["roc_auc"]))
     if metadata_json.get("group_stratified_audit"):
-        labels.append("ENSEMBLE v2\n(Unseen Cohorts)")
+        labels.append("Unseen Cohort")
         pr_vals.append(float(metadata_json["group_stratified_audit"]["pr_auc_mean"]))
         roc_vals.append(float(metadata_json["group_stratified_audit"]["roc_auc_mean"]))
 
@@ -825,10 +836,11 @@ def plot_model_arena_comparison(
     fig.add_trace(go.Bar(x=labels, y=roc_vals, name="ROC-AUC", marker=dict(color="#C59B27"), text=[f"{v:.3f}" for v in roc_vals], textposition="outside"))
     apply_editorial_layout(
         fig,
-        height=340,
+        height=360,
+        margin=dict(l=54, r=20, t=34, b=64),
         barmode="group",
-        xaxis=dict(title="Task 1 Model / Evaluation Protocol", gridcolor="#EDF2F7"),
-        yaxis=dict(title="Metric Score", range=[0, 1.06], gridcolor="#EDF2F7"),
+        xaxis=dict(title=dict(text="Task 1 Model / Evaluation Protocol", standoff=10), tickangle=-15, automargin=True, gridcolor="#EDF2F7"),
+        yaxis=dict(title=dict(text="Metric Score", standoff=10), range=[0, 1.08], automargin=True, gridcolor="#EDF2F7"),
         show_top_legend=True,
     )
     return fig

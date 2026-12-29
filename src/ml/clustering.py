@@ -663,6 +663,18 @@ class OlympicTwinMatcher:
             line_w = [2.6 if s == highlight_sport else 1.2 for s in sub["primary_discipline"]]
             line_c = ["#0F172A" if s == highlight_sport else "#FFFFFF" for s in sub["primary_discipline"]]
 
+            label_whitelist = {
+                "Basketball", "Football", "Handball", "Water Polo", "Rugby Sevens",
+                "Artistic Gymnastics", "Rhythmic Gymnastics", "Artistic Swimming",
+                "Breaking", "Skateboarding", "Boxing", "Diving", "Beach Volleyball",
+                "Equestrian", "Golf", "Shooting", "Tennis", "Cycling Road",
+                "Athletics", "Swimming", "Judo", "Rowing", "Sailing", "Weightlifting",
+                "Surfing", "Sport Climbing", "Fencing", "Wrestling", "Taekwondo",
+            }
+            text_labels = [
+                (s if len(s) <= 15 else s[:13] + "…") if (s in label_whitelist or s == highlight_sport) else ""
+                for s in sub["primary_discipline"]
+            ]
             fig.add_trace(
                 go.Scatter(
                     x=sub[x_col],
@@ -670,9 +682,9 @@ class OlympicTwinMatcher:
                     mode="markers+text",
                     name=arch_name,
                     marker=dict(size=sizes, color=color, line=dict(width=line_w, color=line_c), opacity=0.90),
-                    text=sub["primary_discipline"].apply(lambda s: s if len(s) <= 18 else s[:16] + "…"),
+                    text=text_labels,
                     textposition="top center",
-                    textfont=dict(size=8.8, color="#334155", family=PLOTLY_FONT_FAMILY),
+                    textfont=dict(size=8.6, color="#334155", family=PLOTLY_FONT_FAMILY),
                     customdata=np.stack(
                         [
                             sub["primary_discipline"],
