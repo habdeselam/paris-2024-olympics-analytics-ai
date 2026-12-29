@@ -1,12 +1,14 @@
-"""Model training, validation, group auditing, calibration, and evaluation plots."""
+"""Model training, CatBoost, calibrated ensembling, Mondrian conformal sets, and plots."""
 
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
-from sklearn.base import clone
+from scipy.optimize import minimize
+from sklearn.base import BaseEstimator, ClassifierMixin, clone
 from sklearn.calibration import CalibratedClassifierCV, calibration_curve
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.frozen import FrozenEstimator
@@ -31,7 +33,149 @@ from xgboost import XGBClassifier
 from src.ml.features import build_preprocessor
 from src.ui.chart_theme import configure_matplotlib_theme
 
-SUPPORTED_MODEL_FAMILIES: tuple[str, ...] = ("logreg", "rf", "xgb", "lgbm")
+SUPPORTED_MODEL_FAMILIES: tuple[str, ...] = ("logreg", "rf", "xgb", "lgbm", "catboost")
+
+
+class WeightedEnsembleClassifier(BaseEstimator, ClassifierMixin):
+    """Pickleable soft-voting ensemble over heterogeneous fitted sklearn Pipelines."""
+
+    def __init__(self, members: list[tuple[str, Pipeline]], weights: list[float]) -> None:
+        self.members = members
+        self.weights = weights
+        self.classes_ = np.array([0, 1], dtype=int)
+
+    def _normalized_weights(self) -> list[float]:
+        total = float(sum(self.weights))
+        if total <= 1e-12:
+            return [1.0 / max(len(self.weights), 1)] * len(self.weights)
+        return [float(w) / total for w in self.weights]
+
+    def fit(self, X: pd.DataFrame, y: Any) -> "WeightedEnsembleClassifier":
+        fitted: list[tuple[str, Pipeline]] = []
+        for name, pipe in self.members:
+            est = clone(pipe)
+            est.fit(X, y)
+            fitted.append((name, est))
+        self.members_ = fitted
+        self.weights_ = self._normalized_weights()
+        self.classes_ = np.array([0, 1], dtype=int)
+        return self
+
+    def _active_members(self) -> tuple[list[tuple[str, Pipeline]], list[float]]:
+        if hasattr(self, "members_"):
+            return self.members_, self.weights_
+        return self.members, self._normalized_weights()
+
+    def predict_member_probas(self, X: pd.DataFrame) -> dict[str, np.ndarray]:
+        members, _ = self._active_members()
+        out: dict[str, np.ndarray] = {}
+        for name, pipe in members:
+            out[name] = np.asarray(pipe.predict_proba(X)[:, 1], dtype=float)
+        return out
+
+    def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        members, weights = self._active_members()
+        p1 = np.zeros(len(X), dtype=float)
+        for (_, pipe), w in zip(members, weights):
+            p1 += w * np.asarray(pipe.predict_proba(X)[:, 1], dtype=float)
+        p1 = np.clip(p1, 1e-6, 1.0 - 1e-6)
+        return np.column_stack([1.0 - p1, p1])
+
+    def predict(self, X: pd.DataFrame) -> np.ndarray:
+        return (self.predict_proba(X)[:, 1] >= 0.5).astype(int)
+
+
+def optimize_ensemble_weights(
+    oof_probs_by_family: dict[str, np.ndarray],
+    y_true: Any,
+    min_weight: float = 0.05,
+) -> dict[str, float]:
+    """Find non-negative simplex weights minimizing LogLoss + 0.5 * Brier on OOF predictions."""
+    names = list(oof_probs_by_family.keys())
+    k = len(names)
+    if k == 1:
+        return {names[0]: 1.0}
+
+    y_t = np.asarray(y_true, dtype=int)
+    P = np.column_stack([np.clip(np.asarray(oof_probs_by_family[n], dtype=float), 1e-6, 1.0 - 1e-6) for n in names])
+
+    def _objective(w: np.ndarray) -> float:
+        blend = np.clip(P @ w, 1e-6, 1.0 - 1e-6)
+        return float(log_loss(y_t, blend, labels=[0, 1]) + 0.5 * brier_score_loss(y_t, blend))
+
+    init = np.ones(k, dtype=float) / k
+    bounds = [(min_weight, 1.0)] * k
+    constraints = [{"type": "eq", "fun": lambda w: float(np.sum(w) - 1.0)}]
+    res = minimize(_objective, init, method="SLSQP", bounds=bounds, constraints=constraints)
+    w_opt = np.clip(res.x if res.success else init, 0.0, 1.0)
+    w_opt = w_opt / float(np.sum(w_opt))
+    return {n: round(float(v), 5) for n, v in zip(names, w_opt)}
+
+
+def fit_mondrian_conformal(
+    y_cal: Any,
+    p_cal: Any,
+    alpha: float = 0.10,
+) -> dict[str, float]:
+    """Class-conditional (Mondrian) split conformal quantiles on the held-out Cal split."""
+    y_c = np.asarray(y_cal, dtype=int)
+    p_c = np.clip(np.asarray(p_cal, dtype=float), 1e-6, 1.0 - 1e-6)
+
+    def _quantile(scores: np.ndarray) -> float:
+        n = len(scores)
+        if n == 0:
+            return 0.95
+        level = min(1.0, np.ceil((n + 1) * (1.0 - alpha)) / n)
+        return float(np.quantile(scores, level, method="higher"))
+
+    scores_0 = p_c[y_c == 0]  # nonconformity for class 0 is 1 - (1 - p) = p
+    scores_1 = 1.0 - p_c[y_c == 1]  # nonconformity for class 1 is 1 - p
+    q0 = _quantile(scores_0)
+    q1 = _quantile(scores_1)
+
+    covered = 0
+    for yi, pi in zip(y_c, p_c):
+        pred_set = []
+        if pi <= q0:
+            pred_set.append(0)
+        if (1.0 - pi) <= q1:
+            pred_set.append(1)
+        if yi in pred_set:
+            covered += 1
+
+    return {
+        "alpha": float(alpha),
+        "target_coverage": round(1.0 - float(alpha), 4),
+        "empirical_cal_coverage": round(covered / max(len(y_c), 1), 5),
+        "q0_max_prob_non_medal": round(q0, 5),
+        "q1_max_nonconf_medal": round(q1, 5),
+        "medal_min_prob": round(max(0.0, 1.0 - q1), 5),
+        "n_cal": int(len(y_c)),
+    }
+
+
+def predict_conformal_set(prob: float, conformal_cfg: dict[str, float] | None) -> dict[str, Any]:
+    """Return finite-sample class-conditional conformal prediction set for a single probability."""
+    if not conformal_cfg:
+        return {"set": [0, 1], "label": "Uncertain (No Conformal)", "tier": "uncertain"}
+
+    p = float(np.clip(prob, 1e-6, 1.0 - 1e-6))
+    q0 = float(conformal_cfg["q0_max_prob_non_medal"])
+    q1 = float(conformal_cfg["q1_max_nonconf_medal"])
+    pset: list[int] = []
+    if p <= q0:
+        pset.append(0)
+    if (1.0 - p) <= q1:
+        pset.append(1)
+    if not pset:
+        # Empty set fallback: assign most plausible single class
+        pset = [1] if p >= 0.5 else [0]
+
+    if pset == [1]:
+        return {"set": pset, "label": "Confident Medallist", "tier": "medallist"}
+    if pset == [0]:
+        return {"set": pset, "label": "Confident Non-Medallist", "tier": "non_medallist"}
+    return {"set": pset, "label": "Uncertain / Toss-Up", "tier": "uncertain"}
 
 
 def create_data_splits(
@@ -78,7 +222,7 @@ def default_model_params(model_family: str) -> dict[str, Any]:
         }
     if model_family == "xgb":
         return {
-            "n_estimators": 300,
+            "n_estimators": 350,
             "learning_rate": 0.04,
             "max_depth": 4,
             "min_child_weight": 5,
@@ -89,7 +233,7 @@ def default_model_params(model_family: str) -> dict[str, Any]:
         }
     if model_family == "lgbm":
         return {
-            "n_estimators": 300,
+            "n_estimators": 350,
             "learning_rate": 0.04,
             "num_leaves": 23,
             "max_depth": 6,
@@ -99,6 +243,13 @@ def default_model_params(model_family: str) -> dict[str, Any]:
             "colsample_bytree": 0.8,
             "reg_alpha": 0.5,
             "reg_lambda": 2.0,
+        }
+    if model_family == "catboost":
+        return {
+            "iterations": 450,
+            "learning_rate": 0.04,
+            "depth": 6,
+            "l2_leaf_reg": 3.0,
         }
     raise ValueError(
         f"Unsupported model_family '{model_family}'. Expected one of {SUPPORTED_MODEL_FAMILIES}."
@@ -135,6 +286,16 @@ def build_model_pipeline(
             random_state=random_state,
             n_jobs=-1,
             verbosity=-1,
+        )
+    elif model_family == "catboost":
+        estimator = CatBoostClassifier(
+            **cfg,
+            loss_function="Logloss",
+            eval_metric="Logloss",
+            random_seed=random_state,
+            thread_count=-1,
+            verbose=0,
+            allow_writing_files=False,
         )
     else:
         raise ValueError(f"Unsupported model_family '{model_family}'.")
@@ -267,7 +428,7 @@ def cross_validate_pipeline(
 
 
 def audit_group_generalization(
-    pipeline: Pipeline,
+    pipeline: Any,
     X_train: pd.DataFrame,
     y_train: pd.Series,
     groups_train: pd.Series,
@@ -303,16 +464,42 @@ def _logit(p: np.ndarray) -> np.ndarray:
     return np.log(pc / (1.0 - pc)).reshape(-1, 1)
 
 
+class PostHocCalibratedModel(BaseEstimator, ClassifierMixin):
+    """Explicit, monotonic post-hoc calibrator immune to sklearn FrozenEstimator quirks."""
+
+    def __init__(self, base_model: Any, method: str, calibrator: Any) -> None:
+        self.base_model = base_model
+        self.method = method
+        self.calibrator = calibrator
+        self.classes_ = np.array([0, 1], dtype=int)
+
+    def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+        p_raw = np.clip(np.asarray(self.base_model.predict_proba(X)[:, 1], dtype=float), 1e-6, 1.0 - 1e-6)
+        if self.method == "sigmoid":
+            p_cal = np.asarray(self.calibrator.predict_proba(_logit(p_raw))[:, 1], dtype=float)
+        elif self.method == "isotonic":
+            p_cal = np.asarray(self.calibrator.predict(p_raw), dtype=float)
+        else:
+            p_cal = p_raw
+        p_cal = np.clip(p_cal, 1e-6, 1.0 - 1e-6)
+        return np.column_stack([1.0 - p_cal, p_cal])
+
+    def predict(self, X: pd.DataFrame) -> np.ndarray:
+        return (self.predict_proba(X)[:, 1] >= 0.5).astype(int)
+
+
 def fit_calibrated_model(
-    base_pipeline: Pipeline,
+    base_pipeline: Any,
     X_train: pd.DataFrame,
     y_train: pd.Series,
     X_cal: pd.DataFrame,
     y_cal: pd.Series,
     random_state: int = 42,
-) -> tuple[Pipeline, Any, dict[str, Any]]:
-    """Fit base pipeline on Train, select calibration method via inner CV on Cal, pick threshold."""
-    base_pipeline.fit(X_train, y_train)
+    already_fitted: bool = False,
+) -> tuple[Any, Any, dict[str, Any]]:
+    """Fit base model on Train, select calibration via inner CV on Cal, pick threshold & conformal."""
+    if not already_fitted:
+        base_pipeline.fit(X_train, y_train)
     p_cal_raw = np.clip(base_pipeline.predict_proba(X_cal)[:, 1], 1e-6, 1.0 - 1e-6)
     y_cal_arr = np.asarray(y_cal, dtype=int)
 
@@ -336,19 +523,31 @@ def fit_calibrated_model(
     best_method, best_brier, best_oof_cal = min(candidates, key=lambda x: x[1])
 
     decision_threshold, cal_f1_opt = find_optimal_f1_threshold(y_cal_arr, best_oof_cal)
+    conformal_cfg = fit_mondrian_conformal(y_cal_arr, best_oof_cal, alpha=0.10)
 
     if best_method == "none":
         calibrated_model: Any = base_pipeline
+    elif best_method == "sigmoid":
+        lr_full = LogisticRegression(C=1.0, solver="lbfgs")
+        lr_full.fit(_logit(p_cal_raw), y_cal_arr)
+        calibrated_model = PostHocCalibratedModel(base_pipeline, "sigmoid", lr_full)
     else:
-        calibrated_model = CalibratedClassifierCV(
-            FrozenEstimator(base_pipeline), method=best_method
-        )
-        calibrated_model.fit(X_cal, y_cal_arr)
+        iso_full = IsotonicRegression(out_of_bounds="clip", y_min=1e-4, y_max=1.0 - 1e-4)
+        iso_full.fit(p_cal_raw, y_cal_arr)
+        calibrated_model = PostHocCalibratedModel(base_pipeline, "isotonic", iso_full)
+
+    # Monotonicity sanity assertion (prevents any class-column inversion)
+    p_chk = calibrated_model.predict_proba(X_cal)[:, 1]
+    corr = float(np.corrcoef(p_cal_raw, p_chk)[0, 1])
+    if not np.isfinite(corr) or corr < 0.85:
+        raise AssertionError(f"Post-hoc calibration failed monotonicity check: corr={corr:.4f}")
 
     summary = {
         "calibration_method": best_method,
         "decision_threshold": float(decision_threshold),
         "cal_oof_f1_opt": float(cal_f1_opt),
+        "conformal": conformal_cfg,
+        "cal_raw_corr": round(corr, 5),
         "cal_brier_comparison": {
             "uncalibrated": round(brier_raw, 6),
             "sigmoid_cv": round(brier_sig, 6),
@@ -388,7 +587,6 @@ def save_evaluation_plots(
 
     paths: dict[str, Path] = {}
 
-    # 1. PR & ROC curves
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.3), dpi=160)
     prec, rec, _ = precision_recall_curve(y_t, pc)
     ap = average_precision_score(y_t, pc)
@@ -417,7 +615,6 @@ def save_evaluation_plots(
     plt.close(fig)
     paths["pr_roc_curves"] = pr_roc_path
 
-    # 2. Calibration reliability diagram + histogram
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.3), dpi=160)
     frac_raw, mean_raw = calibration_curve(y_t, pr, n_bins=10, strategy="quantile")
     frac_cal, mean_cal = calibration_curve(y_t, pc, n_bins=10, strategy="quantile")
@@ -444,7 +641,6 @@ def save_evaluation_plots(
     plt.close(fig)
     paths["calibration_curve"] = cal_path
 
-    # 3. Confusion matrix heatmap
     y_pred = (pc >= threshold).astype(int)
     cm = confusion_matrix(y_t, y_pred, labels=[0, 1])
     fig, ax = plt.subplots(figsize=(5.0, 4.2), dpi=160)

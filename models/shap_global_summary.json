@@ -1,167 +1,177 @@
 {
   "audit_metadata": {
     "shap_version": "0.52.0",
-    "explainer_type": "TreeExplainer",
+    "explainer_type": "WeightedTreeExplainerEnsemble",
+    "members": {
+      "lgbm": 0.05,
+      "catboost": 0.9,
+      "xgb": 0.05
+    },
+    "member_max_additivity_errors": {
+      "lgbm": 2.1316282072803006e-14,
+      "catboost": 1.9539925233402755e-14,
+      "xgb": 1.0063486115541309e-05
+    },
     "feature_perturbation": "tree_path_dependent",
-    "masker": "tree_path_dependent (training leaf counts)",
+    "masker": "tree_path_dependent (weighted member leaf counts)",
     "background_size": 200,
     "eval_rows": 300,
     "output_space": "raw_log_odds",
     "positive_class_index": 1,
-    "max_additivity_error": 1.6209256159527285e-14,
-    "mean_base_value": -2.4996933065024667,
+    "max_additivity_error": 5.031743173233849e-07,
+    "mean_base_value": -2.4700493826651138,
     "non_causal_disclaimer": "SHAP values describe how this predictive model allocates credit relative to the training background distribution; they do not establish causality or fairness."
   },
   "top_features": [
     {
-      "feature": "noc_sport_field_share",
-      "label": "NOC Share of Sport Field",
-      "mean_abs_shap": 0.563099,
-      "mean_signed_shap": -0.04133
-    },
-    {
       "feature": "country_code",
       "label": "Country (NOC) Base Rate",
-      "mean_abs_shap": 0.466654,
-      "mean_signed_shap": -0.052963
+      "mean_abs_shap": 0.39604,
+      "mean_signed_shap": -0.050469
     },
     {
-      "feature": "sport_athletes_per_event",
-      "label": "Athletes per Event",
-      "mean_abs_shap": 0.239726,
-      "mean_signed_shap": 0.0132
+      "feature": "noc_sport_field_share",
+      "label": "NOC Share of Sport Field",
+      "mean_abs_shap": 0.318633,
+      "mean_signed_shap": -0.000304
     },
     {
-      "feature": "noc_sport_athletes",
-      "label": "NOC Athletes in Sport",
-      "mean_abs_shap": 0.185259,
-      "mean_signed_shap": 0.020653
+      "feature": "max_team_roster_size",
+      "label": "Max Team Roster Size",
+      "mean_abs_shap": 0.252923,
+      "mean_signed_shap": -0.046519
     },
     {
-      "feature": "is_team_athlete",
-      "label": "Team Athlete Flag",
-      "mean_abs_shap": 0.167829,
-      "mean_signed_shap": -0.007881
+      "feature": "bio_richness_score",
+      "label": "Profile Bio Richness (0\u20138)",
+      "mean_abs_shap": 0.203718,
+      "mean_signed_shap": -0.003457
     },
     {
-      "feature": "events_x_team",
-      "label": "Events \u00d7 (1 + Teams)",
-      "mean_abs_shap": 0.161715,
-      "mean_signed_shap": -0.031447
+      "feature": "log_entry_podium_exposure",
+      "label": "Log Podium Exposure",
+      "mean_abs_shap": 0.138774,
+      "mean_signed_shap": 0.00699
+    },
+    {
+      "feature": "team_roster_avg_age_filled",
+      "label": "Team Roster Avg Age",
+      "mean_abs_shap": 0.138063,
+      "mean_signed_shap": 0.007702
+    },
+    {
+      "feature": "min_event_field_size",
+      "label": "Smallest Event Field Size",
+      "mean_abs_shap": 0.131691,
+      "mean_signed_shap": 0.023949
+    },
+    {
+      "feature": "coach_nationality_match_Domestic",
+      "label": "Coach Origin: Domestic",
+      "mean_abs_shap": 0.124006,
+      "mean_signed_shap": -0.002915
+    },
+    {
+      "feature": "entry_podium_exposure",
+      "label": "Entry Podium Exposure",
+      "mean_abs_shap": 0.121145,
+      "mean_signed_shap": 0.010101
     },
     {
       "feature": "primary_discipline",
       "label": "Sport Base Rate",
-      "mean_abs_shap": 0.157648,
-      "mean_signed_shap": 0.022441
+      "mean_abs_shap": 0.11321,
+      "mean_signed_shap": 0.024577
     },
     {
-      "feature": "has_bio",
-      "label": "Bio Available Flag",
-      "mean_abs_shap": 0.142777,
-      "mean_signed_shap": -0.012383
+      "feature": "noc_sport_athletes",
+      "label": "NOC Athletes in Sport",
+      "mean_abs_shap": 0.112781,
+      "mean_signed_shap": 0.007736
     },
     {
-      "feature": "events_ratio_to_sport",
-      "label": "Events / Sport Events",
-      "mean_abs_shap": 0.128371,
-      "mean_signed_shap": -0.00709
+      "feature": "mean_event_field_size",
+      "label": "Avg Event Field Size",
+      "mean_abs_shap": 0.09185,
+      "mean_signed_shap": 8.1e-05
     },
     {
-      "feature": "age",
-      "label": "Athlete Age (yrs)",
-      "mean_abs_shap": 0.120704,
-      "mean_signed_shap": 0.007003
+      "feature": "team_count",
+      "label": "Team Entries Count",
+      "mean_abs_shap": 0.08951,
+      "mean_signed_shap": -0.004445
     },
     {
       "feature": "noc_coach_per_athlete",
       "label": "NOC Coaches / Athlete",
-      "mean_abs_shap": 0.115944,
-      "mean_signed_shap": 0.011149
+      "mean_abs_shap": 0.080781,
+      "mean_signed_shap": 0.002387
     },
     {
       "feature": "noc_female_pct",
       "label": "NOC Female Share (%)",
-      "mean_abs_shap": 0.111406,
-      "mean_signed_shap": 0.00642
+      "mean_abs_shap": 0.073827,
+      "mean_signed_shap": -0.005205
     },
     {
-      "feature": "has_coach",
-      "label": "Coach Listed Flag",
-      "mean_abs_shap": 0.111029,
-      "mean_signed_shap": 0.001319
+      "feature": "noc_sport_has_official",
+      "label": "NOC Official in Sport",
+      "mean_abs_shap": 0.073181,
+      "mean_signed_shap": -0.002066
     },
     {
-      "feature": "sport_num_events",
-      "label": "Events in Sport",
-      "mean_abs_shap": 0.103772,
-      "mean_signed_shap": 0.012251
-    },
-    {
-      "feature": "noc_sport_teams",
-      "label": "NOC Teams in Sport",
-      "mean_abs_shap": 0.088981,
-      "mean_signed_shap": 0.019188
-    },
-    {
-      "feature": "age_zscore_in_sport",
-      "label": "Age Z-Score vs Sport",
-      "mean_abs_shap": 0.088833,
-      "mean_signed_shap": 0.004629
-    },
-    {
-      "feature": "sport_team_athlete_share",
-      "label": "Sport Team-Athlete Share",
-      "mean_abs_shap": 0.087143,
-      "mean_signed_shap": 0.03239
+      "feature": "age",
+      "label": "Athlete Age (yrs)",
+      "mean_abs_shap": 0.063962,
+      "mean_signed_shap": -0.005413
     },
     {
       "feature": "age_minus_sport_median",
       "label": "Age vs Sport Median (yrs)",
-      "mean_abs_shap": 0.08463,
-      "mean_signed_shap": -0.00955
+      "mean_abs_shap": 0.063176,
+      "mean_signed_shap": 0.023416
     },
     {
-      "feature": "is_migrant_residence_No",
-      "label": "Foreign-Resident: No",
-      "mean_abs_shap": 0.083178,
-      "mean_signed_shap": -0.000355
+      "feature": "noc_sport_coaches",
+      "label": "NOC Coaches in Sport",
+      "mean_abs_shap": 0.057183,
+      "mean_signed_shap": 0.005276
     },
     {
-      "feature": "num_languages",
-      "label": "Languages Spoken",
-      "mean_abs_shap": 0.07065,
-      "mean_signed_shap": 0.000884
+      "feature": "sport_avg_session_min",
+      "label": "Avg Session Duration (min)",
+      "mean_abs_shap": 0.055764,
+      "mean_signed_shap": 0.001302
     },
     {
-      "feature": "height_zscore_in_sport",
-      "label": "Height Z-Score vs Sport",
-      "mean_abs_shap": 0.062255,
-      "mean_signed_shap": -0.000289
+      "feature": "noc_tech_officials_count",
+      "label": "NOC Technical Officials",
+      "mean_abs_shap": 0.053405,
+      "mean_signed_shap": -0.000551
     },
     {
-      "feature": "noc_delegation_size",
-      "label": "NOC Delegation Size",
-      "mean_abs_shap": 0.06026,
-      "mean_signed_shap": 0.0075
-    },
-    {
-      "feature": "height_cm_imputed",
-      "label": "Height (cm, sport-imputed)",
-      "mean_abs_shap": 0.058724,
-      "mean_signed_shap": 0.003179
-    },
-    {
-      "feature": "sport_num_athletes",
-      "label": "Athletes in Sport",
-      "mean_abs_shap": 0.049497,
-      "mean_signed_shap": 0.007063
+      "feature": "age_zscore_in_sport",
+      "label": "Age Z-Score vs Sport",
+      "mean_abs_shap": 0.050618,
+      "mean_signed_shap": -0.026088
     },
     {
       "feature": "noc_total_coaches",
       "label": "NOC Total Coaches",
-      "mean_abs_shap": 0.047108,
-      "mean_signed_shap": 0.012536
+      "mean_abs_shap": 0.05061,
+      "mean_signed_shap": 0.007049
+    },
+    {
+      "feature": "events_x_team",
+      "label": "Events \u00d7 (1 + Teams)",
+      "mean_abs_shap": 0.048764,
+      "mean_signed_shap": -0.005493
+    },
+    {
+      "feature": "num_languages",
+      "label": "Languages Spoken",
+      "mean_abs_shap": 0.048435,
+      "mean_signed_shap": 0.001514
     }
   ]
 }

@@ -1,0 +1,260 @@
+{
+  "algorithm": "kmeans",
+  "k": 4,
+  "silhouette": 0.2143,
+  "calinski_harabasz": 8.44,
+  "davies_bouldin": 1.5735,
+  "ari_stability": 0.5211,
+  "n_sports": 45,
+  "n_biometric_sports": 14,
+  "n_athletes_indexed": 11113,
+  "pca_explained_variance": [
+    0.2432,
+    0.1762
+  ],
+  "mds_stress": 1188.3524,
+  "cluster_features": [
+    "age_mean",
+    "age_std",
+    "female_share",
+    "team_athlete_share",
+    "mean_events_per_athlete",
+    "global_noc_reach",
+    "migrant_residence_share",
+    "athletes_per_event",
+    "comp_days_span",
+    "mean_session_minutes",
+    "n_venues",
+    "is_judged_sport"
+  ],
+  "archetypes": {
+    "3": {
+      "name": "Arena Team Marathons",
+      "description": "Long-window multi-venue team ball & squad tournaments.",
+      "color": "#0F5C6E",
+      "n_sports": 7,
+      "sports": [
+        "Basketball",
+        "Football",
+        "Handball",
+        "Hockey",
+        "Rugby Sevens",
+        "Volleyball",
+        "Water Polo"
+      ],
+      "avg_age": 27.4,
+      "avg_team_pct": 99.1,
+      "avg_days": 13.7,
+      "avg_events": 1.0,
+      "judged_pct": 0.0
+    },
+    "0": {
+      "name": "Youth & Judged Precision",
+      "description": "Subjective-scoring, artistic, and urban youth disciplines.",
+      "color": "#C59B27",
+      "n_sports": 10,
+      "sports": [
+        "Artistic Gymnastics",
+        "Artistic Swimming",
+        "Beach Volleyball",
+        "Boxing",
+        "Breaking",
+        "Cycling BMX Freestyle",
+        "Diving",
+        "Rhythmic Gymnastics",
+        "Skateboarding",
+        "Trampoline Gymnastics"
+      ],
+      "avg_age": 24.7,
+      "avg_team_pct": 38.5,
+      "avg_days": 6.5,
+      "avg_events": 1.6,
+      "judged_pct": 100.0
+    },
+    "2": {
+      "name": "Veteran Precision & Tactics",
+      "description": "Higher-age, longevity-driven accuracy, court, and equestrian sports.",
+      "color": "#3B7A9E",
+      "n_sports": 6,
+      "sports": [
+        "Cycling Road",
+        "Equestrian",
+        "Golf",
+        "Shooting",
+        "Table Tennis",
+        "Tennis"
+      ],
+      "avg_age": 30.8,
+      "avg_team_pct": 43.1,
+      "avg_days": 9.5,
+      "avg_events": 1.49,
+      "judged_pct": 0.0
+    },
+    "1": {
+      "name": "Endurance, Combat & Individual",
+      "description": "Individual, combat, water, and track events across broad global fields.",
+      "color": "#B85D4B",
+      "n_sports": 22,
+      "sports": [
+        "3x3 Basketball",
+        "Archery",
+        "Athletics",
+        "Badminton",
+        "Canoe Slalom",
+        "Canoe Sprint",
+        "Cycling BMX Racing",
+        "Cycling Mountain Bike",
+        "Cycling Track",
+        "Fencing",
+        "Judo",
+        "Marathon Swimming",
+        "Modern Pentathlon",
+        "Rowing",
+        "Sailing",
+        "Sport Climbing",
+        "Surfing",
+        "Swimming",
+        "Taekwondo",
+        "Triathlon",
+        "Weightlifting",
+        "Wrestling"
+      ],
+      "avg_age": 26.7,
+      "avg_team_pct": 35.1,
+      "avg_days": 6.6,
+      "avg_events": 1.28,
+      "judged_pct": 0.0
+    }
+  },
+  "benchmark_rows": [
+    {
+      "algorithm": "agglo_ward",
+      "k": 4,
+      "silhouette": 0.3037,
+      "calinski_harabasz": 8.58,
+      "davies_bouldin": 1.0529,
+      "ari_stability": null,
+      "bic": null
+    },
+    {
+      "algorithm": "agglo_ward",
+      "k": 5,
+      "silhouette": 0.2557,
+      "calinski_harabasz": 8.73,
+      "davies_bouldin": 1.3116,
+      "ari_stability": null,
+      "bic": null
+    },
+    {
+      "algorithm": "agglo_ward",
+      "k": 7,
+      "silhouette": 0.2426,
+      "calinski_harabasz": 9.69,
+      "davies_bouldin": 0.9418,
+      "ari_stability": null,
+      "bic": null
+    },
+    {
+      "algorithm": "agglo_ward",
+      "k": 6,
+      "silhouette": 0.2396,
+      "calinski_harabasz": 9.07,
+      "davies_bouldin": 1.0591,
+      "ari_stability": null,
+      "bic": null
+    },
+    {
+      "algorithm": "gmm_full",
+      "k": 4,
+      "silhouette": 0.2143,
+      "calinski_harabasz": 8.44,
+      "davies_bouldin": 1.5735,
+      "ari_stability": null,
+      "bic": 991.06
+    },
+    {
+      "algorithm": "kmeans",
+      "k": 4,
+      "silhouette": 0.2143,
+      "calinski_harabasz": 8.44,
+      "davies_bouldin": 1.5735,
+      "ari_stability": 0.5211,
+      "bic": null
+    },
+    {
+      "algorithm": "kmeans",
+      "k": 5,
+      "silhouette": 0.2032,
+      "calinski_harabasz": 8.95,
+      "davies_bouldin": 1.3391,
+      "ari_stability": 0.4993,
+      "bic": null
+    },
+    {
+      "algorithm": "gmm_diag",
+      "k": 4,
+      "silhouette": 0.1993,
+      "calinski_harabasz": 8.09,
+      "davies_bouldin": 1.5833,
+      "ari_stability": null,
+      "bic": 888.74
+    },
+    {
+      "algorithm": "kmeans",
+      "k": 7,
+      "silhouette": 0.1943,
+      "calinski_harabasz": 9.9,
+      "davies_bouldin": 1.0276,
+      "ari_stability": 0.5477,
+      "bic": null
+    },
+    {
+      "algorithm": "gmm_full",
+      "k": 7,
+      "silhouette": 0.1939,
+      "calinski_harabasz": 8.49,
+      "davies_bouldin": 1.2552,
+      "ari_stability": null,
+      "bic": 1356.62
+    },
+    {
+      "algorithm": "gmm_full",
+      "k": 6,
+      "silhouette": 0.1916,
+      "calinski_harabasz": 7.62,
+      "davies_bouldin": 1.3887,
+      "ari_stability": null,
+      "bic": 1223.98
+    },
+    {
+      "algorithm": "gmm_full",
+      "k": 5,
+      "silhouette": 0.188,
+      "calinski_harabasz": 7.3,
+      "davies_bouldin": 1.5577,
+      "ari_stability": null,
+      "bic": 1357.35
+    },
+    {
+      "algorithm": "kmeans",
+      "k": 6,
+      "silhouette": 0.1877,
+      "calinski_harabasz": 9.11,
+      "davies_bouldin": 1.1501,
+      "ari_stability": 0.6097,
+      "bic": null
+    },
+    {
+      "algorithm": "gmm_diag",
+      "k": 5,
+      "silhouette": 0.1332,
+      "calinski_harabasz": 5.9,
+      "davies_bouldin": 1.6697,
+      "ari_stability": null,
+      "bic": 755.82
+    }
+  ],
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/gfn9wc8c",
+  "wandb_model_artifact": "sport-archetype-clusterer:v2 (aliases: production, latest, v1-final)",
+  "wandb_registry_path": "wandb-registry-model/sport-archetype-atlas"
+}

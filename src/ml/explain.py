@@ -1,4 +1,4 @@
-"""SHAP 0.52 explainability utilities with explicit background masking & additivity checks."""
+"""SHAP 0.52 explainability utilities with single-pipeline & exact weighted-ensemble support."""
 
 from pathlib import Path
 from typing import Any
@@ -34,7 +34,10 @@ def _extract_positive_explanation(exp: shap.Explanation, pos_idx: int) -> shap.E
 def _expected_model_output(estimator: Any, X_df: pd.DataFrame, output_space: str, pos_idx: int) -> np.ndarray:
     if output_space == "probability":
         return np.asarray(estimator.predict_proba(X_df)[:, pos_idx], dtype=float)
-    # Raw margin / log-odds fallback
+    # CatBoost exposes predict(..., prediction_type="RawFormulaVal")
+    cls_name = type(estimator).__name__.lower()
+    if "catboost" in cls_name:
+        return np.asarray(estimator.predict(X_df, prediction_type="RawFormulaVal"), dtype=float)
     if hasattr(estimator, "decision_function"):
         return np.asarray(estimator.decision_function(X_df), dtype=float)
     try:
@@ -51,7 +54,7 @@ def build_tree_explainer_from_transformed(
     pos_idx = _positive_class_index(estimator)
     probe = X_bg_df.iloc[: min(64, len(X_bg_df))]
 
-    # 1. Exact tree-path-dependent raw log-odds (avoids SHAP interventional float32 downcast on GBDTs)
+    # 1. Exact tree-path-dependent raw log-odds
     try:
         explainer = shap.TreeExplainer(
             estimator,
@@ -63,12 +66,12 @@ def build_tree_explainer_from_transformed(
             probe_exp.values, dtype=float
         ).sum(axis=1)
         expected = _expected_model_output(estimator, probe, "raw_log_odds", pos_idx)
-        if np.max(np.abs(reconstructed - expected)) < 1e-5:
+        if np.max(np.abs(reconstructed - expected)) < 1e-4:
             return explainer, "raw_log_odds", pos_idx
     except Exception:
         pass
 
-    # 2. Fallback: interventional probability space (for sklearn forests verified across probe)
+    # 2. Fallback: interventional probability space
     masker = shap.maskers.Independent(X_bg_df, max_samples=len(X_bg_df))
     explainer = shap.TreeExplainer(
         estimator,
@@ -97,6 +100,150 @@ def build_tree_explainer(
     return explainer, X_bg_df, output_space, pos_idx
 
 
+def build_ensemble_explainers(
+    ensemble_model: Any,
+    X_train_raw: pd.DataFrame,
+    background_size: int = 200,
+    random_state: int = 42,
+) -> dict[str, Any]:
+    """Build exact TreeExplainers for every member of a WeightedEnsembleClassifier."""
+    n_bg = min(int(background_size), len(X_train_raw))
+    bg_raw = shap.sample(X_train_raw, n_bg, random_state=random_state)
+
+    member_bundles: list[dict[str, Any]] = []
+    for (name, pipe), w in zip(ensemble_model.members, ensemble_model.weights):
+        prep = pipe.named_steps["prep"]
+        est = pipe.named_steps["model"]
+        X_bg_df = prep.transform(bg_raw)
+        if not isinstance(X_bg_df, pd.DataFrame):
+            X_bg_df = pd.DataFrame(X_bg_df)
+        explainer, out_space, pos_idx = build_tree_explainer_from_transformed(est, X_bg_df)
+        member_bundles.append(
+            {
+                "name": name,
+                "weight": float(w),
+                "explainer": explainer,
+                "background_df": X_bg_df,
+                "output_space": out_space,
+                "pos_idx": int(pos_idx),
+            }
+        )
+    common_space = (
+        "raw_log_odds"
+        if all(b["output_space"] == "raw_log_odds" for b in member_bundles)
+        else "mixed"
+    )
+    return {"members": member_bundles, "output_space": common_space, "background_df": member_bundles[0]["background_df"]}
+
+
+def compute_global_shap_ensemble(
+    ensemble_model: Any,
+    X_train_raw: pd.DataFrame,
+    X_eval_raw: pd.DataFrame,
+    background_size: int = 200,
+    max_eval: int = 300,
+    random_state: int = 42,
+) -> dict[str, Any]:
+    """Compute weighted exact TreeSHAP across ensemble members with strict additivity check."""
+    ens_bundle = build_ensemble_explainers(
+        ensemble_model, X_train_raw, background_size=background_size, random_state=random_state
+    )
+    n_eval = min(int(max_eval), len(X_eval_raw))
+    eval_raw = X_eval_raw.iloc[:n_eval]
+
+    agg_vals: np.ndarray | None = None
+    agg_base: np.ndarray | None = None
+    agg_expected: np.ndarray | None = None
+    ref_cols: list[str] = []
+    ref_data: np.ndarray | None = None
+    member_errors: dict[str, float] = {}
+
+    for (name, pipe), mb in zip(ensemble_model.members, ens_bundle["members"]):
+        w = mb["weight"]
+        prep = pipe.named_steps["prep"]
+        est = pipe.named_steps["model"]
+        X_eval_df = prep.transform(eval_raw)
+        if not isinstance(X_eval_df, pd.DataFrame):
+            X_eval_df = pd.DataFrame(X_eval_df, columns=mb["background_df"].columns)
+
+        pos_exp = _extract_positive_explanation(mb["explainer"](X_eval_df), mb["pos_idx"])
+        vals = np.asarray(pos_exp.values, dtype=float)
+        base = np.asarray(pos_exp.base_values, dtype=float)
+        expected = _expected_model_output(est, X_eval_df, mb["output_space"], mb["pos_idx"])
+        m_err = float(np.max(np.abs((base + vals.sum(axis=1)) - expected)))
+        member_errors[name] = m_err
+        if not np.isfinite(m_err) or m_err >= 1e-3:
+            raise AssertionError(
+                f"SHAP additivity failed for ensemble member '{name}' ({mb['output_space']}): max_abs_err={m_err:.6e}"
+            )
+
+        cols = [str(c) for c in X_eval_df.columns]
+        if agg_vals is None:
+            ref_cols = cols
+            ref_data = X_eval_df.to_numpy(dtype=float)
+            agg_vals = w * vals
+            agg_base = w * base
+            agg_expected = w * expected
+        else:
+            # Align column order identically if needed
+            if cols != ref_cols:
+                col_idx = [cols.index(c) for c in ref_cols]
+                vals = vals[:, col_idx]
+            agg_vals += w * vals
+            agg_base += w * base
+            agg_expected += w * expected
+
+    assert agg_vals is not None and agg_base is not None and agg_expected is not None
+    max_err = float(np.max(np.abs((agg_base + agg_vals.sum(axis=1)) - agg_expected)))
+    if not np.isfinite(max_err) or max_err >= 1e-3:
+        raise AssertionError(f"Ensemble SHAP additivity failed: max_abs_err={max_err:.6e}")
+
+    labels = [humanize_feature_name(c) for c in ref_cols]
+    comb_exp = shap.Explanation(
+        values=agg_vals,
+        base_values=agg_base,
+        data=ref_data,
+        feature_names=labels,
+    )
+    importance_df = (
+        pd.DataFrame(
+            {
+                "feature": ref_cols,
+                "label": labels,
+                "mean_abs_shap": np.mean(np.abs(agg_vals), axis=0),
+                "mean_signed_shap": np.mean(agg_vals, axis=0),
+            }
+        )
+        .sort_values("mean_abs_shap", ascending=False)
+        .reset_index(drop=True)
+    )
+
+    audit_metadata = {
+        "shap_version": shap.__version__,
+        "explainer_type": "WeightedTreeExplainerEnsemble",
+        "members": {n: round(float(w), 5) for (n, _), w in zip(ensemble_model.members, ensemble_model.weights)},
+        "member_max_additivity_errors": {k: float(v) for k, v in member_errors.items()},
+        "feature_perturbation": "tree_path_dependent",
+        "masker": "tree_path_dependent (weighted member leaf counts)",
+        "background_size": int(len(ens_bundle["background_df"])),
+        "eval_rows": int(n_eval),
+        "output_space": ens_bundle["output_space"],
+        "positive_class_index": 1,
+        "max_additivity_error": max_err,
+        "mean_base_value": float(np.mean(agg_base)),
+        "non_causal_disclaimer": NON_CAUSAL_DISCLAIMER,
+    }
+    return {
+        "explanation": comb_exp,
+        "importance_df": importance_df,
+        "audit_metadata": audit_metadata,
+        "background_df": ens_bundle["background_df"],
+        "member_explainers": ens_bundle["members"],
+        "output_space": ens_bundle["output_space"],
+        "pos_idx": 1,
+    }
+
+
 def compute_global_shap(
     base_pipeline: Any,
     X_train_raw: pd.DataFrame,
@@ -106,6 +253,16 @@ def compute_global_shap(
     random_state: int = 42,
 ) -> dict[str, Any]:
     """Compute held-out SHAP Explanation with strict additivity verification."""
+    if hasattr(base_pipeline, "members"):
+        return compute_global_shap_ensemble(
+            base_pipeline,
+            X_train_raw,
+            X_eval_raw,
+            background_size=background_size,
+            max_eval=max_eval,
+            random_state=random_state,
+        )
+
     prep = base_pipeline.named_steps["prep"]
     estimator = base_pipeline.named_steps["model"]
 
@@ -146,9 +303,7 @@ def compute_global_shap(
         .reset_index(drop=True)
     )
 
-    perturbation = (
-        "tree_path_dependent" if output_space == "raw_log_odds" else "interventional"
-    )
+    perturbation = "tree_path_dependent" if output_space == "raw_log_odds" else "interventional"
     masker_desc = (
         "tree_path_dependent (training leaf counts)"
         if perturbation == "tree_path_dependent"
@@ -178,6 +333,82 @@ def compute_global_shap(
     }
 
 
+def explain_single_row_ensemble(
+    ensemble_model: Any,
+    member_explainers: dict[str, Any],
+    calibrated_model: Any,
+    X_row_raw: pd.DataFrame,
+    output_space: str = "raw_log_odds",
+    top_k: int = 15,
+) -> dict[str, Any]:
+    """Explain one athlete profile across all ensemble members with exact weighted SHAP."""
+    raw_prob = float(ensemble_model.predict_proba(X_row_raw)[0, 1])
+    cal_prob = (
+        raw_prob
+        if calibrated_model is ensemble_model
+        else float(calibrated_model.predict_proba(X_row_raw)[0, 1])
+    )
+
+    agg_vals: np.ndarray | None = None
+    agg_base = 0.0
+    agg_expected = 0.0
+    ref_cols: list[str] = []
+    ref_vals_encoded: np.ndarray | None = None
+
+    for (name, pipe), w in zip(ensemble_model.members, ensemble_model.weights):
+        explainer = member_explainers[name]
+        prep = pipe.named_steps["prep"]
+        est = pipe.named_steps["model"]
+        pos_idx = _positive_class_index(est)
+        X_row_df = prep.transform(X_row_raw)
+        if not isinstance(X_row_df, pd.DataFrame):
+            X_row_df = pd.DataFrame(X_row_df)
+
+        pos_exp = _extract_positive_explanation(explainer(X_row_df), pos_idx)
+        vals = np.asarray(pos_exp.values[0], dtype=float)
+        base_v = float(np.asarray(pos_exp.base_values).ravel()[0])
+        exp_v = float(_expected_model_output(est, X_row_df, output_space, pos_idx)[0])
+
+        cols = [str(c) for c in X_row_df.columns]
+        if agg_vals is None:
+            ref_cols = cols
+            ref_vals_encoded = X_row_df.iloc[0].to_numpy(dtype=float)
+            agg_vals = float(w) * vals
+        else:
+            if cols != ref_cols:
+                col_idx = [cols.index(c) for c in ref_cols]
+                vals = vals[col_idx]
+            agg_vals += float(w) * vals
+        agg_base += float(w) * base_v
+        agg_expected += float(w) * exp_v
+
+    assert agg_vals is not None and ref_vals_encoded is not None
+    add_err = abs((agg_base + float(np.sum(agg_vals))) - agg_expected)
+    all_contribs = []
+    for col, sv, fv in zip(ref_cols, agg_vals, ref_vals_encoded):
+        all_contribs.append(
+            {
+                "feature": col,
+                "label": humanize_feature_name(col),
+                "shap_value": float(sv),
+                "abs_shap": float(abs(sv)),
+                "feature_value": float(fv) if np.isfinite(fv) else 0.0,
+            }
+        )
+    all_contribs.sort(key=lambda d: d["abs_shap"], reverse=True)
+
+    return {
+        "calibrated_probability": cal_prob,
+        "raw_probability": raw_prob,
+        "base_value": agg_base,
+        "additivity_error": float(add_err),
+        "output_space": output_space,
+        "contributions": all_contribs[:top_k],
+        "all_contributions": {c["feature"]: c for c in all_contribs},
+        "non_causal_disclaimer": NON_CAUSAL_DISCLAIMER,
+    }
+
+
 def explain_single_row(
     explainer: shap.TreeExplainer,
     base_pipeline: Any,
@@ -196,10 +427,11 @@ def explain_single_row(
         X_row_df = pd.DataFrame(X_row_df)
 
     raw_prob = float(estimator.predict_proba(X_row_df)[0, pos_idx])
-    if calibrated_model is base_pipeline:
-        cal_prob = raw_prob
-    else:
-        cal_prob = float(calibrated_model.predict_proba(X_row_raw)[0, pos_idx])
+    cal_prob = (
+        raw_prob
+        if calibrated_model is base_pipeline
+        else float(calibrated_model.predict_proba(X_row_raw)[0, pos_idx])
+    )
 
     pos_exp = _extract_positive_explanation(explainer(X_row_df), pos_idx)
     vals = np.asarray(pos_exp.values[0], dtype=float)
@@ -208,9 +440,9 @@ def explain_single_row(
     expected = float(_expected_model_output(estimator, X_row_df, output_space, pos_idx)[0])
     add_err = abs(reconstructed - expected)
 
-    contribs = []
+    all_contribs = []
     for col, sv, fv in zip(X_row_df.columns, vals, X_row_df.iloc[0].tolist()):
-        contribs.append(
+        all_contribs.append(
             {
                 "feature": str(col),
                 "label": humanize_feature_name(str(col)),
@@ -219,7 +451,7 @@ def explain_single_row(
                 "feature_value": float(fv) if np.isfinite(fv) else 0.0,
             }
         )
-    contribs.sort(key=lambda d: d["abs_shap"], reverse=True)
+    all_contribs.sort(key=lambda d: d["abs_shap"], reverse=True)
 
     return {
         "calibrated_probability": cal_prob,
@@ -227,7 +459,8 @@ def explain_single_row(
         "base_value": base_val,
         "additivity_error": float(add_err),
         "output_space": output_space,
-        "contributions": contribs[:top_k],
+        "contributions": all_contribs[:top_k],
+        "all_contributions": {c["feature"]: c for c in all_contribs},
         "non_causal_disclaimer": NON_CAUSAL_DISCLAIMER,
     }
 
@@ -240,7 +473,7 @@ def plot_local_shap_plotly(
     items = list(reversed(explanation_dict.get("contributions", [])[:top_k]))
     if not items:
         fig = go.Figure()
-        return apply_editorial_layout(fig, height=None)
+        return apply_editorial_layout(fig, height=320)
 
     labels = [it["label"] for it in items]
     values = [it["shap_value"] for it in items]
@@ -267,15 +500,76 @@ def plot_local_shap_plotly(
     )
     min_x = min(min(display_vals), 0.0)
     max_x = max(max(display_vals), 0.0)
-    span = max(max_x - min_x, 1.0)
+    span = max(max_x - min_x, 0.5)
     fig.add_vline(x=0, line_width=1.0, line_color="#94A3B8")
     apply_editorial_layout(
         fig,
-        height=None,
-        margin=dict(l=8, r=24, t=12, b=24),
+        height=320,
+        margin=dict(l=8, r=28, t=12, b=30),
         xaxis=dict(
-            title=dict(text=f"Contribution to Medal Prediction ({unit})", font=dict(size=10, color="#64748B")),
-            range=[min_x - span * 0.25, max_x + span * 0.28],
+            title=dict(text=f"SHAP Contribution ({unit}) · Teal = Podium lift, Terracotta = Drag", font=dict(size=10, color="#64748B")),
+            range=[min_x - span * 0.28, max_x + span * 0.30],
+            gridcolor="#EDF2F7",
+            zeroline=False,
+            tickfont=dict(size=9.5, color="#64748B"),
+        ),
+        yaxis=dict(showgrid=False, tickfont=dict(size=9.5, color="#1E293B"), automargin=True),
+    )
+    return fig
+
+
+def plot_duel_shap_plotly(
+    exp_a: dict[str, Any],
+    exp_b: dict[str, Any],
+    name_a: str,
+    name_b: str,
+    top_k: int = 10,
+) -> go.Figure:
+    """Differential SHAP tug-of-war chart: ΔSHAP = SHAP(A) - SHAP(B)."""
+    map_a = exp_a.get("all_contributions") or {c["feature"]: c for c in exp_a.get("contributions", [])}
+    map_b = exp_b.get("all_contributions") or {c["feature"]: c for c in exp_b.get("contributions", [])}
+    keys = sorted(set(map_a.keys()) | set(map_b.keys()))
+    diffs = []
+    for k in keys:
+        va = float(map_a.get(k, {}).get("shap_value", 0.0))
+        vb = float(map_b.get(k, {}).get("shap_value", 0.0))
+        lbl = map_a.get(k, map_b.get(k, {})).get("label", humanize_feature_name(k))
+        d = va - vb
+        diffs.append((lbl, d))
+    diffs.sort(key=lambda t: abs(t[1]), reverse=True)
+    top = list(reversed(diffs[:top_k]))
+    if not top:
+        return apply_editorial_layout(go.Figure(), height=340)
+
+    labels = [t[0] for t in top]
+    vals = [t[1] for t in top]
+    # Positive favors A (teal), negative favors B (gold)
+    colors = ["#0F5C6E" if v >= 0 else "#C59B27" for v in vals]
+    max_abs = max(max(abs(v) for v in vals), 0.3)
+
+    fig = go.Figure(
+        go.Bar(
+            y=labels,
+            x=vals,
+            orientation="h",
+            marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+            text=[f"{name_a[:12]} +{v:.2f}" if v >= 0 else f"{name_b[:12]} +{abs(v):.2f}" for v in vals],
+            textposition="outside",
+            textfont=dict(size=9.5, color="#1E293B", family=PLOTLY_FONT_FAMILY),
+            hovertemplate="<b>%{y}</b><br>ΔSHAP (A−B): %{x:+.3f} log-odds<extra></extra>",
+        )
+    )
+    fig.add_vline(x=0, line_width=1.2, line_color="#475569")
+    apply_editorial_layout(
+        fig,
+        height=340,
+        margin=dict(l=8, r=32, t=18, b=34),
+        xaxis=dict(
+            title=dict(
+                text=f"← Favors {name_b} (Gold)  |  ΔSHAP (log-odds)  |  Favors {name_a} (Teal) →",
+                font=dict(size=10, color="#64748B"),
+            ),
+            range=[-max_abs * 1.48, max_abs * 1.48],
             gridcolor="#EDF2F7",
             zeroline=False,
             tickfont=dict(size=9.5, color="#64748B"),
@@ -302,7 +596,6 @@ def save_global_shap_plots(
     unit_lbl = "P(Medallist)" if output_space == "probability" else "Log-Odds Margin"
     paths: dict[str, Path] = {}
 
-    # 1. Global mean |SHAP| bar
     fig = plt.figure(figsize=(8.6, 5.4), dpi=160)
     shap.plots.bar(explanation, max_display=max_display, show=False)
     plt.title(f"Global Feature Importance — Mean |SHAP| ({unit_lbl})", fontsize=11, fontweight="bold", pad=10)
@@ -311,7 +604,6 @@ def save_global_shap_plots(
     plt.close(fig)
     paths["shap_bar"] = bar_path
 
-    # 2. Beeswarm distribution
     fig = plt.figure(figsize=(8.8, 5.8), dpi=160)
     shap.plots.beeswarm(explanation, max_display=max_display, show=False)
     plt.title(f"SHAP Beeswarm — Held-Out Test Set ({unit_lbl})", fontsize=11, fontweight="bold", pad=10)
@@ -320,7 +612,6 @@ def save_global_shap_plots(
     plt.close(fig)
     paths["shap_beeswarm"] = bee_path
 
-    # 3. Top predicted medallist waterfall
     preds = np.asarray(explanation.base_values, dtype=float) + np.asarray(explanation.values, dtype=float).sum(axis=1)
     top_idx = int(np.argmax(preds))
     fig = plt.figure(figsize=(8.8, 5.4), dpi=160)

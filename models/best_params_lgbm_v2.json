@@ -1,0 +1,38 @@
+{
+  "model_family": "lgbm",
+  "sweep_name": "sweep-t1-lgbm-athlete-medal-v2",
+  "sweep_id": "zbwyxrj2",
+  "trial_name": "sweep-t1-lgbm-trial-09",
+  "params": {
+    "colsample_bytree": 0.95,
+    "learning_rate": 0.03099,
+    "max_depth": 8,
+    "min_child_samples": 55,
+    "n_estimators": 450,
+    "num_leaves": 47,
+    "reg_alpha": 2.53198,
+    "reg_lambda": 1.30088,
+    "subsample": 0.85,
+    "subsample_freq": 1
+  },
+  "cv_pr_auc": 0.77402,
+  "cv_summary": {
+    "pr_auc_mean": 0.77402,
+    "pr_auc_std": 0.00926,
+    "roc_auc_mean": 0.89146,
+    "roc_auc_std": 0.00752,
+    "brier_score_mean": 0.08038,
+    "brier_score_std": 0.00168,
+    "log_loss_mean": 0.27971,
+    "log_loss_std": 0.00576,
+    "ece_mean": 0.03048,
+    "ece_std": 0.00527,
+    "f1_opt_mean": 0.70126,
+    "f1_opt_std": 0.00974,
+    "lift_at_10pct_mean": 4.93944,
+    "lift_at_10pct_std": 0.15834,
+    "precision_at_10pct_mean": 0.91258,
+    "precision_at_10pct_std": 0.02939
+  },
+  "trial_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/8zb63zea"
+}

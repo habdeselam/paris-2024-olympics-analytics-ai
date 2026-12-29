@@ -1,4 +1,4 @@
-"""Step 3a: 5-fold Stratified CV baseline benchmark across 4 model families with W&B logging."""
+"""Task 1a: 5-fold Stratified CV baseline benchmark across 5 model families (v2 features)."""
 
 import argparse
 import json
@@ -32,7 +32,7 @@ def _log_baseline_run(
     model_family: str,
     params: dict[str, Any],
     cv_res: dict[str, Any],
-    split_sizes: dict[str, int],
+    split_sizes: dict[str, Any],
     elapsed_sec: float,
     dataset_artifact: str,
     comparison_rows: list[dict[str, Any]] | None = None,
@@ -41,9 +41,9 @@ def _log_baseline_run(
 
     from src.mlops.wandb_registry import init_named_run, use_named_dataset_artifact
 
-    run_name = f"baseline-{model_family}-cv5"
+    run_name = f"t1-baseline-{model_family}-cv5-v2"
     config = {
-        "pipeline": "step3-baseline-cv5",
+        "pipeline": "step3-t1-baseline-cv5-v2",
         "model_family": model_family,
         "params": params,
         "n_splits": 5,
@@ -56,10 +56,10 @@ def _log_baseline_run(
     run = init_named_run(
         name=run_name,
         job_type="baseline-cv",
-        group="step3-baseline-benchmark",
-        tags=["step3", "baseline", model_family, "paris-2024"],
+        group="step3-t1-baseline-cv5-v2",
+        tags=["step3", "task1", "baseline", "v2", model_family, "paris-2024"],
         config=config,
-        notes=f"5-fold Stratified CV baseline on 68% Train split for {model_family}. Sealed Test untouched.",
+        notes=f"5-fold Stratified CV baseline (v2 pre-Games features) for {model_family}. Sealed Test untouched.",
     )
     try:
         use_named_dataset_artifact(run, dataset_artifact)
@@ -139,11 +139,7 @@ def _log_baseline_run(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--log-wandb",
-        action="store_true",
-        help="Log each named baseline CV run to Weights & Biases.",
-    )
+    parser.add_argument("--log-wandb", action="store_true", help="Log each named baseline CV run to W&B.")
     parser.add_argument(
         "--dataset-artifact",
         default="paris-2024-clean-dataset:v3-step1-final",
@@ -152,7 +148,7 @@ def main() -> None:
     parser.add_argument(
         "--models",
         default=",".join(SUPPORTED_MODEL_FAMILIES),
-        help="Comma-separated model families to evaluate (logreg,rf,xgb,lgbm).",
+        help="Comma-separated model families (logreg,rf,xgb,lgbm,catboost).",
     )
     args = parser.parse_args()
 
@@ -161,7 +157,7 @@ def main() -> None:
         if fam not in SUPPORTED_MODEL_FAMILIES:
             raise ValueError(f"Invalid model family '{fam}'. Choose from {SUPPORTED_MODEL_FAMILIES}.")
 
-    print("Loading processed Paris 2024 tables and building pre-Games features...")
+    print("Loading processed Paris 2024 tables and building v2 pre-Games features...")
     tables = load_ml_source_tables()
     X, y, groups, _ = build_modeling_dataset(tables)
     splits = create_data_splits(X, y, groups, test_size=0.16, cal_size=0.16, random_state=42)
@@ -176,8 +172,8 @@ def main() -> None:
         "positive_rate_test": round(float(splits["y_test"].mean()), 5),
     }
     print(
-        f"Dataset: {len(X):,} rows x {X.shape[1]} raw pre-Games features "
-        f"| target positive rate={y.mean()*100:.2f}% "
+        f"Dataset v2: {len(X):,} rows x {X.shape[1]} raw pre-Games features "
+        f"| pos_rate={y.mean()*100:.2f}% "
         f"| Train={split_sizes['train']:,} / Cal={split_sizes['cal']:,} / Sealed Test={split_sizes['test_sealed']:,}"
     )
 
@@ -185,14 +181,12 @@ def main() -> None:
     comparison_rows: list[dict[str, Any]] = []
 
     print("\nRunning 5-fold Stratified CV on Train split (Sealed Test untouched):")
-    print(f"{'Model':8s} {'PR-AUC':>14s} {'ROC-AUC':>14s} {'Brier':>8s} {'LogLoss':>8s} {'ECE':>8s} {'F1*':>8s} {'Lift@10%':>9s} {'Sec':>6s}")
+    print(f"{'Model':9s} {'PR-AUC':>14s} {'ROC-AUC':>14s} {'Brier':>8s} {'LogLoss':>8s} {'ECE':>8s} {'F1*':>8s} {'Lift@10%':>9s} {'Sec':>6s}")
     for fam in families:
         params = default_model_params(fam)
         pipe = build_model_pipeline(fam, params=params, random_state=42)
         t0 = time.perf_counter()
-        cv_res = cross_validate_pipeline(
-            pipe, splits["X_train"], splits["y_train"], n_splits=5, random_state=42
-        )
+        cv_res = cross_validate_pipeline(pipe, splits["X_train"], splits["y_train"], n_splits=5, random_state=42)
         elapsed = time.perf_counter() - t0
         s = cv_res["summary"]
         row = {
@@ -214,7 +208,7 @@ def main() -> None:
         comparison_rows.append(row)
         results_cache.append((fam, params, cv_res, elapsed))
         print(
-            f"{fam:8s} {s['pr_auc_mean']:.4f}±{s['pr_auc_std']:.4f} "
+            f"{fam:9s} {s['pr_auc_mean']:.4f}±{s['pr_auc_std']:.4f} "
             f"{s['roc_auc_mean']:.4f}±{s['roc_auc_std']:.4f} "
             f"{s['brier_score_mean']:8.4f} {s['log_loss_mean']:8.4f} "
             f"{s['ece_mean']:8.4f} {s['f1_opt_mean']:8.4f} "
@@ -223,9 +217,9 @@ def main() -> None:
 
     ranked = sorted(comparison_rows, key=lambda r: r["cv_pr_auc_mean"], reverse=True)
     winner = ranked[0]
-    best_gbdt = next((r for r in ranked if r["model_family"] in ("lgbm", "xgb")), winner)
+    best_gbdt = next((r for r in ranked if r["model_family"] in ("lgbm", "catboost", "xgb")), winner)
     print(f"\nBest overall baseline by CV PR-AUC: {winner['model_family']} ({winner['cv_pr_auc_mean']:.4f})")
-    print(f"Best GBDT baseline for SHAP/sweep:  {best_gbdt['model_family']} ({best_gbdt['cv_pr_auc_mean']:.4f})")
+    print(f"Best GBDT baseline:                 {best_gbdt['model_family']} ({best_gbdt['cv_pr_auc_mean']:.4f})")
 
     run_urls: dict[str, str] = {}
     if args.log_wandb:
@@ -243,11 +237,12 @@ def main() -> None:
             )
             if url:
                 run_urls[fam] = url
-                print(f"  baseline-{fam}-cv5 -> {url}")
+                print(f"  t1-baseline-{fam}-cv5-v2 -> {url}")
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = MODELS_DIR / "baseline_comparison.json"
     payload = {
+        "feature_version": "v2",
         "split_sizes": split_sizes,
         "dataset_artifact": args.dataset_artifact,
         "winner_family": winner["model_family"],
