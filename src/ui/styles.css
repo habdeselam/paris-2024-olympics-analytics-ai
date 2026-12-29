@@ -2298,6 +2298,242 @@ footer {
 .lineage-link { font-size: 10.5px; font-weight: 600; color: var(--brand-primary); text-decoration: none; margin-top: 2px; }
 .lineage-link:hover { text-decoration: underline; }
 
+/* ---------- Multi-Predictor Switcher & Matchup Hero ---------- */
+.sp-tool-bar {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-card) !important;
+    padding: 8px 14px !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+.sp-tool-bar > .block,
+.sp-tool-bar > .html-container {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.sp-tool-radio {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 440px !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+}
+
+.sp-tool-radio .wrap {
+    display: inline-flex !important;
+    flex-wrap: wrap !important;
+    gap: 4px !important;
+    padding: 3px !important;
+    background: var(--bg-muted) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 9px !important;
+}
+
+.sp-tool-radio fieldset label {
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    color: var(--ink-secondary) !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    padding: 6px 15px !important;
+    border-radius: 7px !important;
+    white-space: nowrap !important;
+}
+
+.sp-tool-radio fieldset label.selected,
+.sp-tool-radio fieldset label:has(input:checked) {
+    background: #FFFFFF !important;
+    color: var(--brand-primary-dark) !important;
+    border-color: var(--border-subtle) !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+
+.sp-tool-radio fieldset label.selected span,
+.sp-tool-radio fieldset label:has(input:checked) span {
+    color: var(--brand-primary-dark) !important;
+}
+
+.sp-form-grid-3 {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    width: 100% !important;
+}
+
+.sp-form-grid-2 {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    width: 100% !important;
+}
+
+.sp-form-grid-match {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) auto minmax(0, 1fr) !important;
+    gap: 12px !important;
+    align-items: end !important;
+    width: 100% !important;
+}
+
+/* Gradio 6 wraps adjacent Dropdown/Radio controls in a single .form div; unwrap it into the grid! */
+.sp-form-grid-3 > .form,
+.sp-form-grid-2 > .form,
+.sp-form-grid-match > .form {
+    display: contents !important;
+}
+
+.sp-form-grid-3 > *,
+.sp-form-grid-2 > *,
+.sp-form-grid-match > *,
+.sp-form-grid-3 > .form > *,
+.sp-form-grid-2 > .form > *,
+.sp-form-grid-match > .form > * {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+.sp-form-grid-3 > .form > .block,
+.sp-form-grid-2 > .form > .block,
+.sp-form-grid-match > .form > .block {
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 8px !important;
+    padding: 8px 10px !important;
+    background: var(--bg-surface) !important;
+}
+
+.sp-form-grid-match > .sp-swap-btn {
+    width: auto !important;
+    min-width: 110px !important;
+    max-width: none !important;
+    align-self: end !important;
+    margin-bottom: 1px !important;
+}
+
+.sp-form-grid-2 fieldset .wrap {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+}
+
+.sp-form-grid-2 fieldset label {
+    white-space: nowrap !important;
+    padding: 6px 12px !important;
+}
+
+.exec-table.audit-table th,
+.exec-table.audit-table td {
+    padding: 6.5px 7px;
+    font-size: 11.2px;
+}
+
+.sp-swap-btn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 110px !important;
+    height: 40px !important;
+    border-radius: 8px !important;
+    background: var(--bg-subtle) !important;
+    border: 1px solid var(--border-strong) !important;
+    color: var(--ink-primary) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+}
+
+.sp-swap-btn:hover {
+    background: var(--brand-primary-tint) !important;
+    border-color: var(--brand-primary) !important;
+    color: var(--brand-primary-dark) !important;
+}
+
+.sp-match-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 12px 18px;
+    align-items: center;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    padding: 16px 20px;
+    box-shadow: var(--shadow-card);
+}
+
+.sp-match-side {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.sp-match-side.side-b {
+    text-align: right;
+    align-items: flex-end;
+}
+
+.sp-match-tag {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--brand-primary);
+}
+
+.sp-match-side.side-b .sp-match-tag {
+    color: var(--medal-gold-ink);
+}
+
+.sp-match-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    overflow-wrap: break-word;
+}
+
+.sp-match-pct {
+    font-size: 34px;
+    font-weight: 700;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.sp-match-center {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.sp-match-track {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--medal-gold);
+    overflow: hidden;
+    display: flex;
+}
+
+.sp-match-fill-a {
+    height: 100%;
+    background: var(--brand-primary);
+    transition: width 220ms ease;
+}
+
 /* ---------- Responsive Breakpoints ---------- */
 @media (max-width: 1180px) {
     .kpi-grid {
@@ -2345,8 +2581,17 @@ footer {
     .viz-pair-55-45, .viz-pair-60-40, .viz-pair-50-50,
     .viz-pair-36-64, .viz-pair-45-55, .viz-pair-48-52,
     .ml-grid-4-8, .ml-grid-5-7, .ml-grid-6-6, .ml-grid-7-5,
-    .sp-result-grid, .cf-grid, .cf-btn-row, .duel-picker-row, .duel-banner {
+    .sp-result-grid, .sp-form-grid-3, .sp-form-grid-2, .sp-form-grid-match,
+    .sp-match-hero, .cf-grid, .cf-btn-row, .duel-picker-row, .duel-banner {
         grid-template-columns: 1fr !important;
+    }
+    .sp-tool-radio {
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+    .sp-match-side.side-b {
+        text-align: left;
+        align-items: flex-start;
     }
     .lineage-ribbon {
         grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -35,20 +35,34 @@ def _human_feat_label(raw: str) -> str:
     return raw.replace("_", " ").title().replace("Noc ", "NOC ")
 
 
-def _render_mlops_kpis_html(kpi: dict[str, Any], meta: dict[str, Any], cl_meta: dict[str, Any], dl_meta: dict[str, Any]) -> str:
+def _render_mlops_kpis_html(
+    kpi: dict[str, Any],
+    meta: dict[str, Any],
+    cl_meta: dict[str, Any],
+    dl_meta: dict[str, Any],
+    adv_meta: dict[str, Any] | None = None,
+    mat_meta: dict[str, Any] | None = None,
+) -> str:
     pr = float(meta.get("test_metrics_calibrated", {}).get("pr_auc", 0.0))
     rho = float(dl_meta.get("metrics_oof", {}).get("spearman_rho", 0.0))
+    adv_auc = float((adv_meta or {}).get("test_metrics", {}).get("roc_auc", 0.0))
+    mat_auc = float((mat_meta or {}).get("test_metrics", {}).get("roc_auc", 0.0))
     k_arch = int(cl_meta.get("k", 5))
     drift_status = kpi["drift_status"]
     drift_tone = "alert" if drift_status == "Drift Alert" else ("gold" if drift_status == "Watch" else "teal")
     sync_tone = "teal" if "Synced" in kpi["sync_mode"] else "neutral"
     sync_short = "Synced" if "Synced" in kpi["sync_mode"] else "Buffered"
+    sub_parts = [f"PR {pr:.2f}", f"&rho; {rho:.2f}", f"{k_arch} clusters"]
+    if adv_auc > 0:
+        sub_parts.append(f"T4 AUC {adv_auc:.2f}")
+    if mat_auc > 0:
+        sub_parts.append(f"T5 AUC {mat_auc:.2f}")
     return f"""
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-head"><span class="kpi-label">Production Suite</span><span class="kpi-chip kpi-chip--teal">3 Models</span></div>
+        <div class="kpi-head"><span class="kpi-label">Production Suite</span><span class="kpi-chip kpi-chip--teal">5 Models</span></div>
         <div class="kpi-value">v2-final</div>
-        <div class="kpi-sub">PR-AUC {pr:.3f} &middot; &rho; {rho:.3f} &middot; {k_arch} clusters</div>
+        <div class="kpi-sub">{" &middot; ".join(sub_parts)}</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-head"><span class="kpi-label">Live Queries</span><span class="kpi-chip kpi-chip--{sync_tone}">{sync_short}</span></div>
@@ -74,11 +88,20 @@ def _render_mlops_kpis_html(kpi: dict[str, Any], meta: dict[str, Any], cl_meta: 
     """
 
 
-def _render_lineage_ribbon_html(meta: dict[str, Any], cl_meta: dict[str, Any], dl_meta: dict[str, Any], kpi: dict[str, Any]) -> str:
+def _render_lineage_ribbon_html(
+    meta: dict[str, Any],
+    cl_meta: dict[str, Any],
+    dl_meta: dict[str, Any],
+    kpi: dict[str, Any],
+    adv_meta: dict[str, Any] | None = None,
+    mat_meta: dict[str, Any] | None = None,
+) -> str:
     base_url = f"https://wandb.ai/{WANDB_ENTITY}/{WANDB_PROJECT}" if WANDB_ENTITY else "https://wandb.ai"
     t1_url = meta.get("wandb_promotion_run_url") or base_url
     t2_url = cl_meta.get("wandb_promotion_run_url") or base_url
     t3_url = dl_meta.get("wandb_promotion_run_url") or base_url
+    t4_url = (adv_meta or {}).get("wandb_promotion_run_url") or base_url
+    t5_url = (mat_meta or {}).get("wandb_promotion_run_url") or base_url
     mon_url = kpi.get("wandb_url") or base_url
     return f"""
     <div class="lineage-ribbon">
@@ -101,12 +124,14 @@ def _render_lineage_ribbon_html(meta: dict[str, Any], cl_meta: dict[str, Any], d
         <a class="lineage-link" href="{html.escape(t1_url)}" target="_blank" rel="noopener">Promotion Run &nearr;</a>
       </div>
       <div class="lineage-node">
-        <div class="lineage-step">4. Tasks 2 &amp; 3 Models</div>
-        <div class="lineage-title">Atlas &amp; Forecaster</div>
-        <div class="lineage-sub">clusterer + deleg-forecaster</div>
-        <div style="display:flex;gap:10px;">
+        <div class="lineage-step">4. Tasks 2&ndash;5 Models</div>
+        <div class="lineage-title">Atlas, Medals, Final &amp; H2H</div>
+        <div class="lineage-sub">clusterer &middot; deleg &middot; final &middot; match</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <a class="lineage-link" href="{html.escape(t2_url)}" target="_blank" rel="noopener">T2 &nearr;</a>
           <a class="lineage-link" href="{html.escape(t3_url)}" target="_blank" rel="noopener">T3 &nearr;</a>
+          <a class="lineage-link" href="{html.escape(t4_url)}" target="_blank" rel="noopener">T4 &nearr;</a>
+          <a class="lineage-link" href="{html.escape(t5_url)}" target="_blank" rel="noopener">T5 &nearr;</a>
         </div>
       </div>
       <div class="lineage-node gold">
@@ -150,16 +175,18 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
     metadata_json = _load_json("metadata.json")
     clustering_json = _load_json("clustering_metadata.json")
     delegation_json = _load_json("delegation_metadata.json")
+    advancement_json = _load_json("advancement_metadata.json")
+    matchup_json = _load_json("matchup_metadata.json")
 
     kpi = mon.get_kpi_summary(predictor.train_feature_stats)
     with gr.Column(elem_classes=["light-form"]):
         mlops_kpi_html = gr.HTML(
-            value=_render_mlops_kpis_html(kpi, metadata_json, clustering_json, delegation_json),
+            value=_render_mlops_kpis_html(kpi, metadata_json, clustering_json, delegation_json, advancement_json, matchup_json),
             elem_classes=["kpi-row-wrap"],
         )
         with gr.Column(elem_classes=["viz-card"]):
             gr.HTML('<div class="card-title">End-to-End W&amp;B Lineage: Dataset &rarr; Experiments &rarr; Production Artifacts &rarr; Live Monitor</div>')
-            lineage_html = gr.HTML(value=_render_lineage_ribbon_html(metadata_json, clustering_json, delegation_json, kpi))
+            lineage_html = gr.HTML(value=_render_lineage_ribbon_html(metadata_json, clustering_json, delegation_json, kpi, advancement_json, matchup_json))
 
         drift_choices = [(_human_feat_label(f), f) for f in (list(DRIFT_NUMERIC_FEATURES) + list(DRIFT_CAT_FEATURES))]
 
@@ -196,11 +223,17 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
                     with gr.Row(elem_classes=["card-header"]):
                         gr.HTML('<div class="card-title">Cross-Task Benchmark Arena (CV / OOF / Sealed Test)</div>', elem_classes=["card-title-wrap"])
                         arena_toggle = gr.Radio(
-                            choices=[("Task 1: Classifier", "task1"), ("Task 2: Clustering", "task2"), ("Task 3: Delegation", "task3")],
+                            choices=[
+                                ("Task 1: Classifier", "task1"),
+                                ("Task 2: Clustering", "task2"),
+                                ("Task 3: Delegation", "task3"),
+                                ("Task 4: Road to Final", "task4"),
+                                ("Task 5: Match Win", "task5"),
+                            ],
                             value="task1", show_label=False, container=False, elem_classes=["card-toggle"], scale=0,
                         )
                     arena_plot = gr.Plot(
-                        value=plot_model_arena_comparison(baseline_json, metadata_json, clustering_json, delegation_json, "task1"),
+                        value=plot_model_arena_comparison(baseline_json, metadata_json, clustering_json, delegation_json, "task1", advancement_json, matchup_json),
                         show_label=False, container=False, elem_classes=["ml-plot-tall"],
                     )
 
@@ -213,19 +246,23 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
                         tm = metadata_json.get("test_metrics_calibrated", {})
                         ga = metadata_json.get("group_stratified_audit", {})
                         cf = metadata_json.get("conformal", {})
+                        adv_tm = advancement_json.get("test_metrics", {})
+                        mat_tm = matchup_json.get("test_metrics", {})
                         gr.HTML(
                             f'<div class="exec-table-scroll">'
-                            f'<table class="exec-table">'
+                            f'<table class="exec-table audit-table">'
                             f'<thead><tr><th class="col-pin">Governance Metric</th><th class="num">Value</th><th>Policy / Notes</th></tr></thead>'
                             f'<tbody>'
-                            f'<tr><td class="col-pin">Sealed Test PR-AUC</td><td class="num"><strong>{tm.get("pr_auc", 0):.4f}</strong></td><td>Stepwise AP (base {tm.get("base_rate", 0):.3f})</td></tr>'
-                            f'<tr><td class="col-pin">Sealed Test ROC-AUC</td><td class="num">{tm.get("roc_auc", 0):.4f}</td><td>Ranking discrimination</td></tr>'
-                            f'<tr><td class="col-pin">Brier Score / ECE</td><td class="num">{tm.get("brier_score", 0):.4f} / {tm.get("ece", 0):.4f}</td><td>Calibration ({html.escape(str(metadata_json.get("calibration_method", "none")))})</td></tr>'
-                            f'<tr><td class="col-pin">Lift @ Top 10%</td><td class="num">{tm.get("lift_at_10pct", 0):.2f}x</td><td>Precision {tm.get("precision_at_10pct", 0)*100:.1f}%</td></tr>'
-                            f'<tr><td class="col-pin">Unseen Cohort PR-AUC</td><td class="num">{ga.get("pr_auc_mean", 0):.4f}</td><td>StratifiedGroupKFold audit</td></tr>'
-                            f'<tr><td class="col-pin">Conformal Coverage (&alpha;=0.10)</td><td class="num"><strong>Cal {cf.get("empirical_cal_coverage", 0)*100:.1f}% / Test {cf.get("empirical_test_coverage", 0)*100:.1f}%</strong></td><td>Mondrian split conformal</td></tr>'
-                            f'<tr><td class="col-pin">Task 2 Silhouette (k={clustering_json.get("k", 5)})</td><td class="num">{clustering_json.get("silhouette", 0):.4f}</td><td>45 sports &middot; 12 100%-cov cols</td></tr>'
-                            f'<tr><td class="col-pin">Task 3 OOF &rho; / RMSLE</td><td class="num">{delegation_json.get("metrics_oof", {}).get("spearman_rho", 0):.3f} / {delegation_json.get("metrics_oof", {}).get("rmsle", 0):.3f}</td><td>206 NOCs &middot; zero medal leakage</td></tr>'
+                            f'<tr><td class="col-pin">Sealed Test PR-AUC</td><td class="num"><strong>{tm.get("pr_auc", 0):.4f}</strong></td><td>AP (base {tm.get("base_rate", 0):.3f})</td></tr>'
+                            f'<tr><td class="col-pin">Sealed Test ROC-AUC</td><td class="num">{tm.get("roc_auc", 0):.4f}</td><td>Ranking AUC</td></tr>'
+                            f'<tr><td class="col-pin">Brier Score / ECE</td><td class="num">{tm.get("brier_score", 0):.4f} / {tm.get("ece", 0):.4f}</td><td>Cal: {html.escape(str(metadata_json.get("calibration_method", "none")))}</td></tr>'
+                            f'<tr><td class="col-pin">Lift @ Top 10%</td><td class="num">{tm.get("lift_at_10pct", 0):.2f}x</td><td>Prec {tm.get("precision_at_10pct", 0)*100:.1f}%</td></tr>'
+                            f'<tr><td class="col-pin">Unseen Cohort PR-AUC</td><td class="num">{ga.get("pr_auc_mean", 0):.4f}</td><td>GroupKFold audit</td></tr>'
+                            f'<tr><td class="col-pin">Conformal (&alpha;=0.10)</td><td class="num"><strong>Cal {cf.get("empirical_cal_coverage", 0)*100:.1f}% / Test {cf.get("empirical_test_coverage", 0)*100:.1f}%</strong></td><td>Mondrian</td></tr>'
+                            f'<tr><td class="col-pin">Task 2 Silhouette (k={clustering_json.get("k", 5)})</td><td class="num">{clustering_json.get("silhouette", 0):.4f}</td><td>45 sports &middot; 12 cols</td></tr>'
+                            f'<tr><td class="col-pin">Task 3 OOF &rho; / RMSLE</td><td class="num">{delegation_json.get("metrics_oof", {}).get("spearman_rho", 0):.3f} / {delegation_json.get("metrics_oof", {}).get("rmsle", 0):.3f}</td><td>206 NOCs &middot; no leak</td></tr>'
+                            f'<tr><td class="col-pin">Task 4 Road-to-Final</td><td class="num">AUC {adv_tm.get("roc_auc", 0):.3f} / PR {adv_tm.get("pr_auc", 0):.3f}</td><td>Brier {adv_tm.get("brier_score", 0):.3f} &middot; grouped</td></tr>'
+                            f'<tr><td class="col-pin">Task 5 Match Win</td><td class="num">AUC {mat_tm.get("roc_auc", 0):.3f} / Acc {mat_tm.get("accuracy", 0)*100:.1f}%</td><td>Brier {mat_tm.get("brier_score", 0):.3f} &middot; sym</td></tr>'
                             f'</tbody></table></div>'
                         )
 
@@ -242,8 +279,8 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
         evs = mon.get_events()
         csv_path = str(mon.export_audit_csv())
         return (
-            _render_mlops_kpis_html(k, metadata_json, clustering_json, delegation_json),
-            _render_lineage_ribbon_html(metadata_json, clustering_json, delegation_json, k),
+            _render_mlops_kpis_html(k, metadata_json, clustering_json, delegation_json, advancement_json, matchup_json),
+            _render_lineage_ribbon_html(metadata_json, clustering_json, delegation_json, k, advancement_json, matchup_json),
             plot_psi_drift_bar(k["drift_report"]),
             plot_feature_distribution_overlay(feat_name, evs, predictor.train_feature_stats),
             plot_latency_and_pred_shift(evs, predictor.test_probabilities_sample),
@@ -283,7 +320,7 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
         inputs=[feat_dd], outputs=[dist_plot], show_progress="hidden",
     )
     arena_toggle.change(
-        fn=lambda tv: plot_model_arena_comparison(baseline_json, metadata_json, clustering_json, delegation_json, tv),
+        fn=lambda tv: plot_model_arena_comparison(baseline_json, metadata_json, clustering_json, delegation_json, tv, advancement_json, matchup_json),
         inputs=[arena_toggle], outputs=[arena_plot], show_progress="hidden",
     )
     return {"kpi_html": mlops_kpi_html}

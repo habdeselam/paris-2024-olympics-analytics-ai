@@ -236,6 +236,78 @@ class TestUIRegressionsAndQuality(unittest.TestCase):
         self.assertIn("Expected Medals", cards)
 
 
+class TestTask4RoadToFinal(unittest.TestCase):
+    def test_zero_leakage_contract(self):
+        from src.ml.advancement import EXCLUDED_ADV_LEAKAGE_COLS, build_advancement_dataset
+
+        X, y, groups, meta, _ = build_advancement_dataset()
+        self.assertGreater(len(X), 8000)
+        self.assertEqual(len(X), len(y))
+        self.assertEqual(len(X), len(groups))
+        self.assertEqual(set(X.columns) & set(EXCLUDED_ADV_LEAKAGE_COLS), set())
+        self.assertGreater(float(y.mean()), 0.15)
+        self.assertLess(float(y.mean()), 0.60)
+
+    def test_bundle_metrics_presets_and_jargon_free_ui(self):
+        from src.ml.advancement import DEFAULT_ADVANCEMENT_BUNDLE, RoadToFinalPredictor
+        from src.ui.tabs.predictor import render_adv_result_cards_html, render_adv_takeaway_html
+
+        self.assertTrue(DEFAULT_ADVANCEMENT_BUNDLE.exists())
+        self.assertLess(DEFAULT_ADVANCEMENT_BUNDLE.stat().st_size / (1024 * 1024), 10.0)
+        pred = RoadToFinalPredictor.from_local()
+        test_auc = float(pred.metadata["test_metrics"]["roc_auc"])
+        self.assertGreater(test_auc, 0.65)
+        self.assertLess(test_auc, 0.98)
+        self.assertGreaterEqual(len(pred.presets), 4)
+        for pr in pred.presets:
+            res = pred.predict_advancement(pr)
+            self.assertGreaterEqual(res["probability"], 0.0)
+            self.assertLessEqual(res["probability"], 1.0)
+            self.assertGreater(len(pred.plot_driver_factors(res).data), 0)
+            cards = render_adv_result_cards_html(pr["participant_name"], pr["discipline_name"], pr["stage_bucket"], res, pr["actual_reached_final"])
+            take = render_adv_takeaway_html(pr["participant_name"], pr["discipline_name"], pr["stage_bucket"], pr["stage_field_size"], res)
+            for banned in ("Brier", "ECE", "PR-AUC", "ROC-AUC", "OOF", "Conformal", "log-odds"):
+                self.assertNotIn(banned, cards + take)
+
+
+class TestTask5MatchWinPredictor(unittest.TestCase):
+    def test_zero_leakage_contract(self):
+        from src.ml.matchup import EXCLUDED_MATCHUP_LEAKAGE_COLS, build_matchup_dataset
+
+        X, y, meta, _, _ = build_matchup_dataset()
+        self.assertEqual(len(X), 2935)
+        self.assertEqual(len(X), len(y))
+        self.assertEqual(set(X.columns) & set(EXCLUDED_MATCHUP_LEAKAGE_COLS), set())
+        self.assertGreater(float(y.mean()), 0.45)
+        self.assertLess(float(y.mean()), 0.55)
+
+    def test_bundle_exact_symmetry_and_jargon_free_ui(self):
+        from src.ml.matchup import DEFAULT_MATCHUP_BUNDLE, MatchWinPredictor
+        from src.ui.tabs.predictor import (
+            render_match_hero_html,
+            render_match_result_cards_html,
+            render_match_takeaway_html,
+        )
+
+        self.assertTrue(DEFAULT_MATCHUP_BUNDLE.exists())
+        self.assertLess(DEFAULT_MATCHUP_BUNDLE.stat().st_size / (1024 * 1024), 10.0)
+        pred = MatchWinPredictor.from_local()
+        test_auc = float(pred.metadata["test_metrics"]["roc_auc"])
+        self.assertGreater(test_auc, 0.60)
+        self.assertLess(test_auc, 0.95)
+
+        for sp, na, nb in (("Judo", "FRA", "JPN"), ("Boxing", "ALG", "CHN"), ("Basketball", "USA", "FRA")):
+            p_ab = pred.predict_matchup(sp, na, nb, "Medal Match", "Men")
+            p_ba = pred.predict_matchup(sp, nb, na, "Medal Match", "Men")
+            self.assertAlmostEqual(p_ab["prob_a"] + p_ba["prob_a"], 1.0, places=6)
+            p_aa = pred.predict_matchup(sp, na, na, "Medal Match", "Men")
+            self.assertAlmostEqual(p_aa["prob_a"], 0.5, places=6)
+            self.assertGreater(len(pred.plot_matchup_factors(p_ab).data), 0)
+            ui = render_match_hero_html(p_ab) + render_match_result_cards_html(p_ab) + render_match_takeaway_html(p_ab)
+            for banned in ("Brier", "ECE", "PR-AUC", "ROC-AUC", "OOF", "Conformal", "log-odds"):
+                self.assertNotIn(banned, ui)
+
+
 class TestGradioAppBuilds(unittest.TestCase):
     def test_build_app(self):
         import app as app_mod

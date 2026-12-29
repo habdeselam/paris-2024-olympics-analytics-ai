@@ -176,7 +176,7 @@ def build_sidebar_footer_html() -> str:
         </div>
         <div class="nav-guide-row">
             <span class="nav-guide-key">ML Suite</span>
-            <span class="nav-guide-val">3 Models</span>
+            <span class="nav-guide-val">5 Models</span>
         </div>
         <div class="nav-guide-row">
             <span class="nav-guide-key">W&amp;B</span>

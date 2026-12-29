@@ -773,8 +773,58 @@ def plot_model_arena_comparison(
     clustering_json: dict[str, Any],
     delegation_json: dict[str, Any],
     task_view: str = "task1",
+    advancement_json: dict[str, Any] | None = None,
+    matchup_json: dict[str, Any] | None = None,
 ) -> go.Figure:
     fig = go.Figure()
+    if task_view == "task4":
+        adv_j = advancement_json or {}
+        rows = list(adv_j.get("benchmark_rows", []))
+        labels = [r["model_family"].upper() for r in rows]
+        pr_vals = [float(r["pr_auc"]) for r in rows]
+        roc_vals = [float(r["roc_auc"]) for r in rows]
+        if adv_j.get("test_metrics"):
+            labels.append("Sealed Test")
+            pr_vals.append(float(adv_j["test_metrics"]["pr_auc"]))
+            roc_vals.append(float(adv_j["test_metrics"]["roc_auc"]))
+        if labels:
+            fig.add_trace(go.Bar(x=labels, y=pr_vals, name="PR-AUC (Avg Precision)", marker=dict(color="#0F766E"), text=[f"{v:.3f}" for v in pr_vals], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=roc_vals, name="ROC-AUC", marker=dict(color="#D97706"), text=[f"{v:.3f}" for v in roc_vals], textposition="outside"))
+        apply_editorial_layout(
+            fig,
+            height=355,
+            margin=dict(l=54, r=20, t=38, b=58),
+            barmode="group",
+            xaxis=dict(title="Task 4 Road-to-Final Family / Sealed Test (Event-Grouped)", automargin=True, gridcolor="#EDF2F7"),
+            yaxis=dict(title=dict(text="Metric Score", standoff=10), range=[0, 1.08], automargin=True, gridcolor="#EDF2F7"),
+            show_top_legend=True,
+        )
+        return fig
+
+    if task_view == "task5":
+        mat_j = matchup_json or {}
+        rows = list(mat_j.get("benchmark_rows", []))
+        labels = [r["model_family"].upper() for r in rows]
+        roc_vals = [float(r["roc_auc"]) for r in rows]
+        acc_vals = [float(r["accuracy"]) for r in rows]
+        if mat_j.get("test_metrics"):
+            labels.append("Sealed Test")
+            roc_vals.append(float(mat_j["test_metrics"]["roc_auc"]))
+            acc_vals.append(float(mat_j["test_metrics"]["accuracy"]))
+        if labels:
+            fig.add_trace(go.Bar(x=labels, y=roc_vals, name="ROC-AUC", marker=dict(color="#0F766E"), text=[f"{v:.3f}" for v in roc_vals], textposition="outside"))
+            fig.add_trace(go.Bar(x=labels, y=acc_vals, name="Accuracy", marker=dict(color="#D97706"), text=[f"{v:.3f}" for v in acc_vals], textposition="outside"))
+        apply_editorial_layout(
+            fig,
+            height=355,
+            margin=dict(l=54, r=20, t=38, b=58),
+            barmode="group",
+            xaxis=dict(title="Task 5 Match Win (A vs B) Family / Sealed Test (Symmetric)", automargin=True, gridcolor="#EDF2F7"),
+            yaxis=dict(title=dict(text="Metric Score", standoff=10), range=[0, 1.08], automargin=True, gridcolor="#EDF2F7"),
+            show_top_legend=True,
+        )
+        return fig
+
     if task_view == "task2":
         rows = clustering_json.get("benchmark_rows", [])
         if rows:

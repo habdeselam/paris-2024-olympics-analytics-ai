@@ -1,0 +1,73 @@
+{
+  "chosen_model": "blend(rf+catboost)",
+  "members": {
+    "rf": 0.6,
+    "catboost": 0.4
+  },
+  "calibration_method": "zero_intercept_temperature",
+  "temperature_coef": 1.1005,
+  "symmetry_guaranteed": true,
+  "cv_strategy": "StratifiedKFold(5-fold over unique matches + mirror augmentation inside train folds; 20% sealed test)",
+  "n_matches": 2935,
+  "n_train_val": 2348,
+  "n_test": 587,
+  "n_sports": 21,
+  "n_features": 23,
+  "cv_metrics_oof": {
+    "roc_auc": 0.6654,
+    "pr_auc": 0.646,
+    "accuracy": 0.6231,
+    "brier_score": 0.2292,
+    "log_loss": 0.6501,
+    "ece": 0.0199
+  },
+  "test_metrics": {
+    "roc_auc": 0.6986,
+    "pr_auc": 0.6939,
+    "accuracy": 0.6405,
+    "brier_score": 0.2218,
+    "log_loss": 0.6342,
+    "ece": 0.0596
+  },
+  "benchmark_rows": [
+    {
+      "model_family": "rf",
+      "roc_auc": 0.6647,
+      "pr_auc": 0.646,
+      "accuracy": 0.6171,
+      "brier_score": 0.2296,
+      "log_loss": 0.6509,
+      "ece": 0.0232
+    },
+    {
+      "model_family": "catboost",
+      "roc_auc": 0.6632,
+      "pr_auc": 0.6419,
+      "accuracy": 0.6103,
+      "brier_score": 0.2296,
+      "log_loss": 0.6509,
+      "ece": 0.0164
+    },
+    {
+      "model_family": "lgbm",
+      "roc_auc": 0.6623,
+      "pr_auc": 0.6362,
+      "accuracy": 0.6184,
+      "brier_score": 0.2303,
+      "log_loss": 0.6526,
+      "ece": 0.0216
+    },
+    {
+      "model_family": "logreg",
+      "roc_auc": 0.6476,
+      "pr_auc": 0.6312,
+      "accuracy": 0.6026,
+      "brier_score": 0.2329,
+      "log_loss": 0.6576,
+      "ece": 0.0228
+    }
+  ],
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/d7bb7vj7",
+  "wandb_model_artifact": "match-win-predictor:v0 (aliases: production, latest, v1-final)",
+  "wandb_registry_path": "wandb-registry-model/match-win-predictor"
+}

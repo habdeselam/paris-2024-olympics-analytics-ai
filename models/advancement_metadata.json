@@ -1,0 +1,94 @@
+{
+  "chosen_model": "blend(catboost+lgbm)",
+  "members": {
+    "catboost": 0.6,
+    "lgbm": 0.4
+  },
+  "calibration_method": "platt_sigmoid",
+  "cv_strategy": "StratifiedGroupKFold(5-fold grouped by event_code; outer fold 0 sealed test)",
+  "n_rows": 10433,
+  "n_train_val": 8347,
+  "n_test": 2086,
+  "n_events": 256,
+  "n_sports": 35,
+  "n_features": 31,
+  "positive_rate": 0.3402,
+  "cv_metrics_oof": {
+    "pr_auc": 0.7077,
+    "roc_auc": 0.8034,
+    "brier_score": 0.1639,
+    "log_loss": 0.4947,
+    "ece": 0.0137,
+    "f1": 0.576,
+    "accuracy": 0.7538,
+    "base_rate": 0.3402
+  },
+  "test_metrics": {
+    "pr_auc": 0.7119,
+    "roc_auc": 0.818,
+    "brier_score": 0.1601,
+    "log_loss": 0.4791,
+    "ece": 0.0211,
+    "f1": 0.5791,
+    "accuracy": 0.7526,
+    "base_rate": 0.3399
+  },
+  "benchmark_rows": [
+    {
+      "model_family": "catboost",
+      "pr_auc": 0.7052,
+      "roc_auc": 0.8026,
+      "brier_score": 0.1644,
+      "log_loss": 0.4961,
+      "ece": 0.0118,
+      "f1": 0.573,
+      "accuracy": 0.7538,
+      "base_rate": 0.3402
+    },
+    {
+      "model_family": "lgbm",
+      "pr_auc": 0.704,
+      "roc_auc": 0.7995,
+      "brier_score": 0.1656,
+      "log_loss": 0.4994,
+      "ece": 0.0233,
+      "f1": 0.5758,
+      "accuracy": 0.749,
+      "base_rate": 0.3402
+    },
+    {
+      "model_family": "rf",
+      "pr_auc": 0.7005,
+      "roc_auc": 0.7989,
+      "brier_score": 0.1676,
+      "log_loss": 0.5066,
+      "ece": 0.0382,
+      "f1": 0.5492,
+      "accuracy": 0.7539,
+      "base_rate": 0.3402
+    },
+    {
+      "model_family": "logreg",
+      "pr_auc": 0.6214,
+      "roc_auc": 0.7532,
+      "brier_score": 0.184,
+      "log_loss": 0.5449,
+      "ece": 0.0234,
+      "f1": 0.5158,
+      "accuracy": 0.7191,
+      "base_rate": 0.3402
+    }
+  ],
+  "stage_base_rates": {
+    "Elimination Round": 0.1174,
+    "Heat / Qualification": 0.272,
+    "Pool / Preliminary": 0.3171,
+    "Quarterfinal": 0.4914,
+    "Repechage / Playoff": 0.2496,
+    "Round of 16": 0.3,
+    "Semifinal": 0.608
+  },
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/wduxuwns",
+  "wandb_model_artifact": "road-to-final-predictor:v0 (aliases: production, latest, v1-final)",
+  "wandb_registry_path": "wandb-registry-model/road-to-final-predictor"
+}

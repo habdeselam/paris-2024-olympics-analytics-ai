@@ -9,10 +9,12 @@ import numpy as np
 import pandas as pd
 
 from src.config import ROOT_DIR
+from src.ml.advancement import RoadToFinalPredictor
 from src.ml.clustering import OlympicTwinMatcher
 from src.ml.counterfactual import generate_counterfactuals
 from src.ml.delegation import NOC_PRESETS, DelegationForecaster
 from src.ml.features import OCCUPATION_CATEGORIES
+from src.ml.matchup import MatchWinPredictor
 from src.ml.predict import LEGEND_PRESETS, MedalPredictor
 from src.mlops.monitoring import get_monitor
 from src.ui.charts import format_human_sensitivity_chart, humanize_lever_label
@@ -53,6 +55,8 @@ class _MLServices:
         self.predictor: MedalPredictor | None = None
         self.matcher: OlympicTwinMatcher | None = None
         self.forecaster: DelegationForecaster | None = None
+        self.advancement: RoadToFinalPredictor | None = None
+        self.matchup: MatchWinPredictor | None = None
 
     def get_predictor(self) -> MedalPredictor:
         if self.predictor is None:
@@ -68,6 +72,16 @@ class _MLServices:
         if self.forecaster is None:
             self.forecaster = DelegationForecaster.from_local()
         return self.forecaster
+
+    def get_advancement(self) -> RoadToFinalPredictor:
+        if self.advancement is None:
+            self.advancement = RoadToFinalPredictor.from_local()
+        return self.advancement
+
+    def get_matchup(self) -> MatchWinPredictor:
+        if self.matchup is None:
+            self.matchup = MatchWinPredictor.from_local()
+        return self.matchup
 
 
 _SVC = _MLServices()
@@ -226,6 +240,145 @@ def render_simple_takeaway_html(
         f"{lever_tail}"
         f"</div>"
     )
+
+
+def render_adv_result_cards_html(
+    subject_label: str,
+    sport: str,
+    stage_bucket: str,
+    res: dict[str, Any],
+    actual_reached_final: int | None = None,
+) -> str:
+    """Render 3 plain-English Road-to-Final result cards (ZERO ML jargon!)."""
+    pct = float(res["pct"])
+    base_pct = float(res["base_rate_pct"])
+    diff = pct - base_pct
+    diff_str = f"+{diff:.0f} pts vs. average" if diff >= 0 else f"{diff:.0f} pts vs. average"
+    actual_tag = ""
+    if actual_reached_final is not None:
+        txt = "Actual Paris 2024: Reached Final" if actual_reached_final == 1 else "Actual Paris 2024: Eliminated before Final"
+        actual_tag = f'<span class="sp-baseline-tag">{html.escape(txt)}</span>'
+
+    return f"""
+    <div class="sp-result-grid">
+      <div class="sp-result-card">
+        <div class="sp-card-kicker">Chance to Reach Final</div>
+        <div class="sp-card-val">{pct:.0f}%</div>
+        <div class="sp-card-sub">{html.escape(subject_label)} &middot; {html.escape(sport)} ({html.escape(stage_bucket)})</div>
+        {actual_tag}
+      </div>
+      <div class="sp-result-card slate">
+        <div class="sp-card-kicker">Qualification Outlook</div>
+        <div class="sp-card-val md">{html.escape(str(res['verdict_tier']))}</div>
+        <div class="sp-card-sub">Typical round pass rate: <strong>{base_pct:.0f}%</strong> ({html.escape(diff_str)})</div>
+      </div>
+      <div class="sp-result-card {html.escape(str(res['confidence_tone']))}">
+        <div class="sp-card-kicker">Confidence Level</div>
+        <div class="sp-card-val md">{html.escape(str(res['confidence_label']))}</div>
+        <div class="sp-card-sub">{html.escape(str(res['confidence_desc']))}</div>
+      </div>
+    </div>
+    """
+
+
+def render_adv_takeaway_html(
+    subject_label: str,
+    sport: str,
+    stage_bucket: str,
+    field_size: int,
+    res: dict[str, Any],
+) -> str:
+    """Plain-English 1-sentence Road-to-Final takeaway."""
+    pct = float(res["pct"])
+    base_pct = float(res["base_rate_pct"])
+    rel = "above" if pct >= base_pct else "below"
+    factors = res.get("factors", [])
+    best = max(factors, key=lambda d: float(d["delta_pp"])) if factors else None
+    tail = ""
+    if best and float(best["delta_pp"]) > 0.5:
+        tail = f" Biggest boost: <strong>{html.escape(best['factor'])}</strong> (+{float(best['delta_pp']):.1f} pts)."
+    return (
+        f'<div class="sp-takeaway-banner">'
+        f"<strong>Takeaway:</strong> From the <em>{html.escape(stage_bucket)}</em> in "
+        f"<strong>{html.escape(sport)}</strong> ({int(field_size)} competitors), "
+        f"{html.escape(subject_label)} has a <strong>{pct:.0f}% chance</strong> to reach the Final "
+        f"&mdash; {abs(pct - base_pct):.0f} points {rel} the typical {base_pct:.0f}% rate for this round."
+        f"{tail}</div>"
+    )
+
+
+def render_match_hero_html(res: dict[str, Any]) -> str:
+    """Render clean split Win-Probability Tug-of-War banner summing to 100%."""
+    pa = float(res["pct_a"])
+    pb = round(100.0 - pa, 1)
+    fav_badge = (
+        "Even Matchup"
+        if res["favorite_side"] == "Even"
+        else f"{res['noc_a'] if res['favorite_side'] == 'A' else res['noc_b']} +{float(res['edge_pp']):.1f} pts"
+    )
+    return f"""
+    <div class="sp-match-hero">
+      <div class="sp-match-side side-a">
+        <div class="sp-match-tag">Side A &middot; {html.escape(str(res['sport']))}</div>
+        <div class="sp-match-name">{html.escape(str(res['label_a']))}</div>
+        <div class="sp-match-pct" style="color:#0F766E;">{pa:.1f}%</div>
+      </div>
+      <div class="sp-match-center">
+        <div>VS</div>
+        <div style="margin-top:4px;font-size:12px;color:#0F172A;">{html.escape(fav_badge)}</div>
+        <div style="margin-top:2px;font-size:10px;color:#64748B;">{html.escape(str(res['stage_tier']))}</div>
+      </div>
+      <div class="sp-match-side side-b">
+        <div class="sp-match-tag">Side B &middot; {html.escape(str(res['gender_label']))}</div>
+        <div class="sp-match-name">{html.escape(str(res['label_b']))}</div>
+        <div class="sp-match-pct" style="color:#B45309;">{pb:.1f}%</div>
+      </div>
+      <div class="sp-match-track" aria-label="Win probability split">
+        <div class="sp-match-fill-a" style="width:{pa:.1f}%;"></div>
+      </div>
+    </div>
+    """
+
+
+def render_match_result_cards_html(res: dict[str, Any]) -> str:
+    """Render 3 plain-English Match Winner result cards (ZERO ML jargon!)."""
+    fav_pct = max(float(res["pct_a"]), float(res["pct_b"]))
+    return f"""
+    <div class="sp-result-grid">
+      <div class="sp-result-card">
+        <div class="sp-card-kicker">Projected Winner</div>
+        <div class="sp-card-val md">{html.escape(str(res['favorite_name']))}</div>
+        <div class="sp-card-sub">Estimated win chance: <strong>{fav_pct:.1f}%</strong></div>
+      </div>
+      <div class="sp-result-card slate">
+        <div class="sp-card-kicker">Matchup Tightness</div>
+        <div class="sp-card-val md">{html.escape(str(res['tightness_label']))}</div>
+        <div class="sp-card-sub">Gap of <strong>{float(res['edge_pp']):.1f} percentage points</strong> between sides</div>
+      </div>
+      <div class="sp-result-card {html.escape(str(res['confidence_tone']))}">
+        <div class="sp-card-kicker">Confidence Level</div>
+        <div class="sp-card-val md">{html.escape(str(res['confidence_label']))}</div>
+        <div class="sp-card-sub">{html.escape(str(res['confidence_desc']))}</div>
+      </div>
+    </div>
+    """
+
+
+def render_match_takeaway_html(res: dict[str, Any]) -> str:
+    """Plain-English 1-sentence Match Winner takeaway."""
+    factors = res.get("edge_factors", [])
+    top_f = max(factors, key=lambda d: abs(float(d["delta_pp"]))) if factors else None
+    if res["favorite_side"] == "Even":
+        lead = f"<strong>{html.escape(str(res['label_a']))}</strong> and <strong>{html.escape(str(res['label_b']))}</strong> project as an even coin flip in {html.escape(str(res['sport']))}."
+    else:
+        fav = res["label_a"] if res["favorite_side"] == "A" else res["label_b"]
+        fav_p = max(float(res["pct_a"]), float(res["pct_b"]))
+        lead = f"<strong>{html.escape(str(fav))}</strong> projects ahead at <strong>{fav_p:.1f}%</strong> in a {html.escape(str(res['sport']))} {html.escape(str(res['stage_tier']).lower())}."
+    tail = ""
+    if top_f and abs(float(top_f["delta_pp"])) >= 0.5:
+        helper = res["noc_a"] if float(top_f["delta_pp"]) > 0 else res["noc_b"]
+        tail = f" Biggest driver: <strong>{html.escape(str(top_f['factor']))}</strong> (+{abs(float(top_f['delta_pp'])):.1f} pts for {html.escape(helper)})."
+    return f'<div class="sp-takeaway-banner"><strong>Takeaway:</strong> {lead}{tail}</div>'
 
 
 # ---------- Analyst Lab HTML Helpers ----------
@@ -457,19 +610,41 @@ def _render_overperf_table_html(df: pd.DataFrame) -> str:
     )
 
 
-def _render_tech_diagnostics_html(fc: DelegationForecaster) -> str:
+def _render_tech_diagnostics_html(
+    fc: DelegationForecaster,
+    adv_meta: dict[str, Any] | None = None,
+    mat_meta: dict[str, Any] | None = None,
+) -> str:
     meta = fc.metadata
     m_oof = meta.get("metrics_oof", {})
+    am = adv_meta or {}
+    atm = am.get("test_metrics", {})
+    mm = mat_meta or {}
+    mtm = mm.get("test_metrics", {})
+    extra_rows = ""
+    if atm:
+        extra_rows += (
+            f'<tr><td class="cell-strong">Task 4: Road to Final</td>'
+            f'<td class="num"><code>{html.escape(str(am.get("chosen_model", "")))}</code> &middot; AUC {float(atm.get("roc_auc", 0)):.3f} / PR {float(atm.get("pr_auc", 0)):.3f}</td>'
+            f'<td class="cell-muted">Brier {float(atm.get("brier_score", 0)):.3f} &middot; ECE {float(atm.get("ece", 0)):.3f} &middot; <code>road-to-final-predictor:production</code></td></tr>'
+        )
+    if mtm:
+        extra_rows += (
+            f'<tr><td class="cell-strong">Task 5: Match Win (A vs B)</td>'
+            f'<td class="num"><code>{html.escape(str(mm.get("chosen_model", "")))}</code> &middot; AUC {float(mtm.get("roc_auc", 0)):.3f} / Acc {float(mtm.get("accuracy", 0))*100:.1f}%</td>'
+            f'<td class="cell-muted">Brier {float(mtm.get("brier_score", 0)):.3f} &middot; exact symmetry &middot; <code>match-win-predictor:production</code></td></tr>'
+        )
     return f"""
     <div class="exec-table-scroll">
       <table class="exec-table">
         <thead><tr><th>Technical Diagnostic</th><th class="num">Value</th><th>Notes</th></tr></thead>
         <tbody>
-          <tr><td class="cell-strong">Model Architecture</td><td class="num"><code>{html.escape(str(meta.get('chosen_model', 'blend')))}</code></td><td class="cell-muted">{html.escape(str(meta.get('cv_strategy', '')))}</td></tr>
+          <tr><td class="cell-strong">Task 3 Architecture</td><td class="num"><code>{html.escape(str(meta.get('chosen_model', 'blend')))}</code></td><td class="cell-muted">{html.escape(str(meta.get('cv_strategy', '')))}</td></tr>
           <tr><td class="cell-strong">OOF Spearman &rho; / R&sup2;</td><td class="num">{float(m_oof.get('spearman_rho', 0)):.3f} / {float(m_oof.get('r2', 0)):.3f}</td><td class="cell-muted">Rank fidelity across 206 NOCs</td></tr>
           <tr><td class="cell-strong">OOF RMSLE / MAE</td><td class="num">{float(m_oof.get('rmsle', 0)):.3f} / {float(m_oof.get('mae', 0)):.2f}</td><td class="cell-muted">Zero medal-count target leakage</td></tr>
           <tr><td class="cell-strong">Conformal Log Residual (q80)</td><td class="num">{float(meta.get('q80_log_conformal', 0)):.4f}</td><td class="cell-muted">Powers 80% coverage range in Simple Predict</td></tr>
-          <tr><td class="cell-strong">W&amp;B Registry Tag</td><td class="num"><code>delegation-medal-forecaster:production</code></td><td class="cell-muted">Tracked in paris-2024-olympics-analytics-ai</td></tr>
+          <tr><td class="cell-strong">Task 3 W&amp;B Registry Tag</td><td class="num"><code>delegation-medal-forecaster:production</code></td><td class="cell-muted">Tracked in paris-2024-olympics-analytics-ai</td></tr>
+          {extra_rows}
         </tbody>
       </table>
     </div>
@@ -483,6 +658,8 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
     predictor = _SVC.get_predictor()
     matcher = _SVC.get_matcher()
     forecaster = _SVC.get_forecaster()
+    adv_pred = _SVC.get_advancement()
+    match_pred = _SVC.get_matchup()
     refs = predictor.reference_tables
 
     country_choices = [(lbl, cc) for cc, lbl in sorted(refs["country_labels"].items(), key=lambda kv: kv[1])]
@@ -512,8 +689,8 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
     with gr.Row(elem_classes=["sp-mode-bar"]):
         gr.HTML(
             '<div class="sp-mode-intro">'
-            '<div class="sp-mode-title">Olympic Medal Forecaster</div>'
-            '<div class="sp-mode-sub">Pick a country and scenario to see projected Paris 2024 medals in plain English.</div>'
+            '<div class="sp-mode-title">AI Predictor &amp; Studio</div>'
+            '<div class="sp-mode-sub">Forecast country medals, check who reaches the Final, or simulate head-to-head matchups in plain English.</div>'
             "</div>"
         )
         mode_radio = gr.Radio(
@@ -528,122 +705,265 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
     # ==================== VIEW 1: SIMPLE PREDICT (DEFAULT) ====================
     with gr.Column(visible=True, elem_classes=["light-form"]) as simple_view:
-        # Step 1 & Step 2 Card
-        with gr.Column(elem_classes=["viz-card"]):
-            gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Country</div>')
-            with gr.Row(elem_classes=["sp-preset-row"]):
-                sp_preset_btns: dict[str, gr.Button] = {}
-                for cc, lbl in COUNTRY_PRESET_LABELS:
-                    if cc not in forecaster.noc_profiles:
-                        continue
-                    cls = ["sp-preset-btn", "sp-preset-active"] if cc == init_noc else ["sp-preset-btn"]
-                    sp_preset_btns[cc] = gr.Button(lbl, size="sm", elem_classes=cls, scale=0, min_width=40)
-            with gr.Row(elem_classes=["sp-custom-noc-row"]):
-                gr.HTML('<span class="sp-inline-lbl">Or search all 206 countries:</span>')
-                sp_custom_noc = gr.Dropdown(
-                    choices=all_noc_choices,
-                    value=init_noc,
+        # 3-Tool Selector Strip
+        with gr.Row(elem_classes=["sp-tool-bar"]):
+            gr.HTML('<span class="sp-inline-lbl">Choose a Predictor:</span>')
+            sp_tool_radio = gr.Radio(
+                choices=["Country Medals", "Road to Final", "Match Winner (A vs B)"],
+                value="Country Medals",
+                show_label=False,
+                container=False,
+                elem_classes=["sp-tool-radio", "light-form"],
+                scale=0,
+                min_width=460,
+            )
+
+        # ---- TOOL 1: COUNTRY MEDALS (DEFAULT) ----
+        with gr.Column(visible=True) as tool_medals_col:
+            # Step 1 & Step 2 Card
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Country</div>')
+                with gr.Row(elem_classes=["sp-preset-row"]):
+                    sp_preset_btns: dict[str, gr.Button] = {}
+                    for cc, lbl in COUNTRY_PRESET_LABELS:
+                        if cc not in forecaster.noc_profiles:
+                            continue
+                        cls = ["sp-preset-btn", "sp-preset-active"] if cc == init_noc else ["sp-preset-btn"]
+                        sp_preset_btns[cc] = gr.Button(lbl, size="sm", elem_classes=cls, scale=0, min_width=40)
+                with gr.Row(elem_classes=["sp-custom-noc-row"]):
+                    gr.HTML('<span class="sp-inline-lbl">Or search all 206 countries:</span>')
+                    sp_custom_noc = gr.Dropdown(
+                        choices=all_noc_choices,
+                        value=init_noc,
+                        show_label=False,
+                        container=False,
+                        filterable=True,
+                        elem_classes=["sp-noc-dd"],
+                    )
+
+                gr.HTML('<div class="sp-step-label" style="margin-top:10px;">Step 2 &mdash; Pick a Quick Scenario</div>')
+                sp_scenario = gr.Radio(
+                    choices=SCENARIO_CHOICES,
+                    value="Actual 2024 Baseline",
                     show_label=False,
                     container=False,
-                    filterable=True,
-                    elem_classes=["sp-noc-dd"],
+                    elem_classes=["sp-scenario-radio"],
                 )
 
-            gr.HTML('<div class="sp-step-label" style="margin-top:10px;">Step 2 &mdash; Pick a Quick Scenario</div>')
-            sp_scenario = gr.Radio(
-                choices=SCENARIO_CHOICES,
-                value="Actual 2024 Baseline",
-                show_label=False,
-                container=False,
-                elem_classes=["sp-scenario-radio"],
+            # 3 Big Plain-English Result Cards + 1-Sentence Takeaway
+            sp_results_html = gr.HTML(
+                value=render_simple_result_cards_html(init_label, init_sim, init_actual_m, "Actual 2024 Baseline")
+            )
+            sp_takeaway_html = gr.HTML(
+                value=render_simple_takeaway_html(init_label, init_prof, init_sim, "Actual 2024 Baseline", float(init_sim["expected_medals"]))
             )
 
-        # 3 Big Plain-English Result Cards + 1-Sentence Takeaway
-        sp_results_html = gr.HTML(
-            value=render_simple_result_cards_html(init_label, init_sim, init_actual_m, "Actual 2024 Baseline")
+            # Top 3 What Helps / What Hurts Visual Bars
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML(
+                    '<div class="card-title-block">'
+                    '<div class="card-title">What Helps &amp; What Hurts Most</div>'
+                    '<div class="card-subtitle">Estimated change in expected medals if you adjust one factor at a time</div>'
+                    "</div>"
+                )
+                sp_levers_plot = gr.Plot(
+                    value=format_human_sensitivity_chart(init_sim, height=255),
+                    show_label=False,
+                    container=False,
+                    elem_classes=["plot-compact"],
+                )
+
+            # Progressive Disclosure: Collapsed Accordion with 3 Friendly Buckets
+            with gr.Accordion("Customize Levers (What-If)", open=False):
+                with gr.Row(elem_classes=["sp-accordion-buckets"]):
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Squad Size</div>')
+                        sp_ath = gr.Slider(
+                            label="Total Athletes", minimum=1, maximum=650, step=1,
+                            value=int(init_prof["total_athletes"]),
+                            info="How many athletes compete for this country",
+                        )
+                        sp_fem = gr.Slider(
+                            label="Female Share (%)", minimum=0, maximum=100, step=1,
+                            value=float(round(init_prof["female_pct"])),
+                            info="Percentage of the squad who are women",
+                        )
+                        sp_age = gr.Slider(
+                            label="Average Age (yrs)", minimum=18, maximum=38, step=0.5,
+                            value=float(round(init_prof["avg_age"], 1)),
+                            info="Typical age across all athletes sent",
+                        )
+
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Sports &amp; Events</div>')
+                        sp_sports = gr.Slider(
+                            label="Sports Entered", minimum=1, maximum=45, step=1,
+                            value=int(init_prof["num_sports"]),
+                            info="Number of distinct Olympic sports entered",
+                        )
+                        sp_teams = gr.Slider(
+                            label="Team Entries", minimum=0, maximum=100, step=1,
+                            value=int(init_prof["total_teams"]),
+                            info="Relay, pairs, and team-sport squads entered",
+                        )
+                        sp_multi = gr.Slider(
+                            label="Multi-Event Athletes (%)", minimum=0, maximum=100, step=1,
+                            value=float(round(init_prof["multi_event_pct"])),
+                            info="Share competing in 2 or more events",
+                        )
+
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Coaching &amp; Support</div>')
+                        sp_coaches = gr.Slider(
+                            label="Coaches", minimum=0, maximum=90, step=1,
+                            value=int(init_prof["total_coaches"]),
+                            info="Registered national & personal coaches",
+                        )
+                        sp_off = gr.Slider(
+                            label="Technical Officials", minimum=0, maximum=80, step=1,
+                            value=int(init_prof["noc_tech_officials_count"]),
+                            info="Referees and judges from this country",
+                        )
+                        sp_cont = gr.Dropdown(
+                            label="Region", choices=forecaster.valid_continents, value=init_prof["continent"],
+                            info="Geographic region of the delegation",
+                        )
+                        sp_host = gr.Checkbox(
+                            label="Host-Nation Advantage", value=bool(init_prof["is_host_country"] > 0.5),
+                            info="Apply typical home-crowd boost (e.g., France 2024)",
+                        )
+
+                with gr.Row():
+                    sp_reset_btn = gr.Button("Reset to Country Actuals", variant="secondary", elem_classes=["ml-sec-btn"], scale=0)
+                    sp_update_btn = gr.Button("Update Forecast", variant="primary", elem_classes=["ml-cta-btn"], scale=0)
+
+        # ---- TOOL 2: ROAD TO FINAL (TASK 4) ----
+        init_adv_p = adv_pred.presets[0]
+        init_adv_inp = {
+            "country_code": init_adv_p["country_code"],
+            "discipline_name": init_adv_p["discipline_name"],
+            "stage_bucket": init_adv_p["stage_bucket"],
+            "participant_type": init_adv_p["participant_type"],
+            "gender_label": init_adv_p["gender_label"],
+            "stage_field_size": init_adv_p["stage_field_size"],
+            "start_order_pct": init_adv_p["start_order_pct"],
+            "has_start_order": init_adv_p["has_start_order"],
+            "age": init_adv_p["age"],
+            "num_events": init_adv_p["num_events"],
+            "has_coach": init_adv_p["has_coach"],
+        }
+        init_adv_res = adv_pred.predict_advancement(init_adv_inp)
+        adv_active_preset_state = gr.State(value=init_adv_p["key"])
+        adv_active_name_state = gr.State(value=init_adv_p["participant_name"])
+
+        with gr.Column(visible=False) as tool_adv_col:
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Quick Example</div>')
+                with gr.Row(elem_classes=["sp-preset-row"]):
+                    adv_preset_btns: dict[str, gr.Button] = {}
+                    for idx, pr in enumerate(adv_pred.presets):
+                        cls = ["sp-preset-btn", "sp-preset-active"] if idx == 0 else ["sp-preset-btn"]
+                        adv_preset_btns[pr["key"]] = gr.Button(pr["label"], size="sm", elem_classes=cls, scale=0, min_width=40)
+
+                gr.HTML('<div class="sp-step-label" style="margin-top:10px;">Step 2 &mdash; Or Pick Sport, Round &amp; Country</div>')
+                with gr.Row(elem_classes=["sp-form-grid-3"]):
+                    adv_sport = gr.Dropdown(label="Sport", choices=adv_pred.valid_sports, value=init_adv_p["discipline_name"], filterable=True)
+                    adv_stage = gr.Dropdown(label="Current Round", choices=adv_pred.valid_stages, value=init_adv_p["stage_bucket"])
+                    adv_country = gr.Dropdown(label="Country (NOC)", choices=all_noc_choices, value=init_adv_p["country_code"], filterable=True)
+                with gr.Row(elem_classes=["sp-form-grid-2"]):
+                    adv_ptype = gr.Radio(label="Format", choices=[("Individual", "Person"), ("Team / Relay", "Team")], value=init_adv_p["participant_type"])
+                    adv_gender = gr.Radio(label="Event Gender", choices=adv_pred.valid_genders, value=init_adv_p["gender_label"])
+
+            adv_results_html = gr.HTML(
+                value=render_adv_result_cards_html(
+                    init_adv_p["participant_name"], init_adv_p["discipline_name"], init_adv_p["stage_bucket"],
+                    init_adv_res, init_adv_p["actual_reached_final"],
+                )
+            )
+            adv_takeaway_html = gr.HTML(
+                value=render_adv_takeaway_html(
+                    init_adv_p["participant_name"], init_adv_p["discipline_name"], init_adv_p["stage_bucket"],
+                    init_adv_p["stage_field_size"], init_adv_res,
+                )
+            )
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML(
+                    '<div class="card-title-block">'
+                    '<div class="card-title">What Helps &amp; What Hurts Most</div>'
+                    '<div class="card-subtitle">Estimated shift in chance to reach the Final when changing one factor at a time</div>'
+                    "</div>"
+                )
+                adv_drivers_plot = gr.Plot(value=adv_pred.plot_driver_factors(init_adv_res, height=265), show_label=False, container=False, elem_classes=["plot-compact"])
+
+            with gr.Accordion("Fine-Tune Athlete & Heat Details (Optional)", open=False):
+                with gr.Row(elem_classes=["sp-accordion-buckets"]):
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Athlete Profile</div>')
+                        adv_age = gr.Slider(label="Age (yrs)", minimum=14, maximum=55, step=0.5, value=float(init_adv_p["age"]), info="Athlete age (or team average age)")
+                        adv_events = gr.Slider(label="Events Entered", minimum=1, maximum=8, step=1, value=int(init_adv_p["num_events"]), info="Total events entered at Paris 2024")
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Round &amp; Heat Context</div>')
+                        adv_field_sz = gr.Slider(label="Competitors in Round", minimum=2, maximum=90, step=1, value=int(init_adv_p["stage_field_size"]), info="How many entries start this round")
+                        adv_start_pct = gr.Slider(label="Start Position (%)", minimum=0, maximum=100, step=5, value=int(round(init_adv_p["start_order_pct"] * 100)), info="0% = early lane / draw, 100% = late")
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Coaching Support</div>')
+                        adv_coach = gr.Checkbox(label="Registered Coach Listed", value=bool(init_adv_p["has_coach"]), info="Whether a coach is listed in official entries")
+                with gr.Row():
+                    adv_reset_btn = gr.Button("Reset to Example", variant="secondary", elem_classes=["ml-sec-btn"], scale=0)
+                    adv_update_btn = gr.Button("Update Prediction", variant="primary", elem_classes=["ml-cta-btn"], scale=0)
+
+        # ---- TOOL 3: MATCH WINNER (A vs B) (TASK 5) ----
+        init_m_p = match_pred.presets[0]
+        init_m_res = match_pred.predict_matchup(
+            init_m_p["sport"], init_m_p["noc_a"], init_m_p["noc_b"],
+            init_m_p["stage_tier"], init_m_p["gender_label"],
         )
-        sp_takeaway_html = gr.HTML(
-            value=render_simple_takeaway_html(init_label, init_prof, init_sim, "Actual 2024 Baseline", float(init_sim["expected_medals"]))
-        )
 
-        # Top 3 What Helps / What Hurts Visual Bars
-        with gr.Column(elem_classes=["viz-card"]):
-            gr.HTML(
-                '<div class="card-title-block">'
-                '<div class="card-title">What Helps &amp; What Hurts Most</div>'
-                '<div class="card-subtitle">Estimated change in expected medals if you adjust one factor at a time</div>'
-                "</div>"
-            )
-            sp_levers_plot = gr.Plot(
-                value=format_human_sensitivity_chart(init_sim, height=255),
-                show_label=False,
-                container=False,
-                elem_classes=["plot-compact"],
-            )
+        with gr.Column(visible=False) as tool_match_col:
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Headline Matchup</div>')
+                with gr.Row(elem_classes=["sp-preset-row"]):
+                    mat_preset_btns: dict[str, gr.Button] = {}
+                    for idx, mp in enumerate(match_pred.presets):
+                        cls = ["sp-preset-btn", "sp-preset-active"] if idx == 0 else ["sp-preset-btn"]
+                        mat_preset_btns[mp["key"]] = gr.Button(mp["label"], size="sm", elem_classes=cls, scale=0, min_width=40)
 
-        # Progressive Disclosure: Collapsed Accordion with 3 Friendly Buckets
-        with gr.Accordion("Customize Levers (What-If)", open=False):
-            with gr.Row(elem_classes=["sp-accordion-buckets"]):
-                with gr.Column(elem_classes=["sp-bucket-card"]):
-                    gr.HTML('<div class="sp-bucket-title">Squad Size</div>')
-                    sp_ath = gr.Slider(
-                        label="Total Athletes", minimum=1, maximum=650, step=1,
-                        value=int(init_prof["total_athletes"]),
-                        info="How many athletes compete for this country",
-                    )
-                    sp_fem = gr.Slider(
-                        label="Female Share (%)", minimum=0, maximum=100, step=1,
-                        value=float(round(init_prof["female_pct"])),
-                        info="Percentage of the squad who are women",
-                    )
-                    sp_age = gr.Slider(
-                        label="Average Age (yrs)", minimum=18, maximum=38, step=0.5,
-                        value=float(round(init_prof["avg_age"], 1)),
-                        info="Typical age across all athletes sent",
-                    )
+                gr.HTML('<div class="sp-step-label" style="margin-top:10px;">Step 2 &mdash; Or Build Your Own Matchup</div>')
+                with gr.Row(elem_classes=["sp-form-grid-match"]):
+                    mat_sport = gr.Dropdown(label="Sport", choices=match_pred.valid_sports, value=init_m_p["sport"], filterable=True)
+                    mat_noc_a = gr.Dropdown(label="Side A (Teal)", choices=all_noc_choices, value=init_m_p["noc_a"], filterable=True)
+                    mat_swap_btn = gr.Button("Swap A ↔ B", size="sm", elem_classes=["sp-swap-btn"], scale=0, min_width=110)
+                    mat_noc_b = gr.Dropdown(label="Side B (Gold)", choices=all_noc_choices, value=init_m_p["noc_b"], filterable=True)
+                with gr.Row(elem_classes=["sp-form-grid-2"]):
+                    mat_stage = gr.Dropdown(label="Match Round", choices=match_pred.valid_stages, value=init_m_p["stage_tier"])
+                    mat_gender = gr.Radio(label="Event Gender", choices=match_pred.valid_genders, value=init_m_p["gender_label"])
 
-                with gr.Column(elem_classes=["sp-bucket-card"]):
-                    gr.HTML('<div class="sp-bucket-title">Sports &amp; Events</div>')
-                    sp_sports = gr.Slider(
-                        label="Sports Entered", minimum=1, maximum=45, step=1,
-                        value=int(init_prof["num_sports"]),
-                        info="Number of distinct Olympic sports entered",
-                    )
-                    sp_teams = gr.Slider(
-                        label="Team Entries", minimum=0, maximum=100, step=1,
-                        value=int(init_prof["total_teams"]),
-                        info="Relay, pairs, and team-sport squads entered",
-                    )
-                    sp_multi = gr.Slider(
-                        label="Multi-Event Athletes (%)", minimum=0, maximum=100, step=1,
-                        value=float(round(init_prof["multi_event_pct"])),
-                        info="Share competing in 2 or more events",
-                    )
+            mat_hero_html = gr.HTML(value=render_match_hero_html(init_m_res))
+            mat_results_html = gr.HTML(value=render_match_result_cards_html(init_m_res))
+            mat_takeaway_html = gr.HTML(value=render_match_takeaway_html(init_m_res))
 
-                with gr.Column(elem_classes=["sp-bucket-card"]):
-                    gr.HTML('<div class="sp-bucket-title">Coaching &amp; Support</div>')
-                    sp_coaches = gr.Slider(
-                        label="Coaches", minimum=0, maximum=90, step=1,
-                        value=int(init_prof["total_coaches"]),
-                        info="Registered national & personal coaches",
-                    )
-                    sp_off = gr.Slider(
-                        label="Technical Officials", minimum=0, maximum=80, step=1,
-                        value=int(init_prof["noc_tech_officials_count"]),
-                        info="Referees and judges from this country",
-                    )
-                    sp_cont = gr.Dropdown(
-                        label="Region", choices=forecaster.valid_continents, value=init_prof["continent"],
-                        info="Geographic region of the delegation",
-                    )
-                    sp_host = gr.Checkbox(
-                        label="Host-Nation Advantage", value=bool(init_prof["is_host_country"] > 0.5),
-                        info="Apply typical home-crowd boost (e.g., France 2024)",
-                    )
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML(
+                    '<div class="card-title-block">'
+                    '<div class="card-title">Key Edge Factors (Side A vs Side B)</div>'
+                    '<div class="card-subtitle">Swapping Side A and Side B always flips probabilities cleanly (A% + B% = 100%)</div>'
+                    "</div>"
+                )
+                mat_factors_plot = gr.Plot(value=match_pred.plot_matchup_factors(init_m_res, height=255), show_label=False, container=False, elem_classes=["plot-compact"])
 
-            with gr.Row():
-                sp_reset_btn = gr.Button("Reset to Country Actuals", variant="secondary", elem_classes=["ml-sec-btn"], scale=0)
-                sp_update_btn = gr.Button("Update Forecast", variant="primary", elem_classes=["ml-cta-btn"], scale=0)
+            with gr.Accordion("Adjust Squad Profiles (What-If)", open=False):
+                with gr.Row(elem_classes=["sp-form-grid-2"]):
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Side A Profile Override</div>')
+                        mat_age_a = gr.Slider(label="Side A Avg Age (yrs)", minimum=16, maximum=45, step=0.5, value=round(float(init_m_res["profile_a"]["age"]), 1))
+                        mat_ev_a = gr.Slider(label="Side A Events Entered", minimum=1, maximum=6, step=1, value=max(1, int(round(float(init_m_res["profile_a"]["num_events"])))))
+                    with gr.Column(elem_classes=["sp-bucket-card"]):
+                        gr.HTML('<div class="sp-bucket-title">Side B Profile Override</div>')
+                        mat_age_b = gr.Slider(label="Side B Avg Age (yrs)", minimum=16, maximum=45, step=0.5, value=round(float(init_m_res["profile_b"]["age"]), 1))
+                        mat_ev_b = gr.Slider(label="Side B Events Entered", minimum=1, maximum=6, step=1, value=max(1, int(round(float(init_m_res["profile_b"]["num_events"])))))
+                with gr.Row():
+                    mat_reset_btn = gr.Button("Reset to Country Defaults", variant="secondary", elem_classes=["ml-sec-btn"], scale=0)
+                    mat_update_btn = gr.Button("Update Matchup", variant="primary", elem_classes=["ml-cta-btn"], scale=0)
 
     # ==================== VIEW 2: ANALYST LAB (ADVANCED) ====================
     with gr.Column(visible=False, elem_classes=["light-form"]) as analyst_view:
@@ -802,15 +1122,182 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
                 with gr.Column(elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title">Technical Model Diagnostics (OOF Calibration, Conformal Residuals &amp; W&amp;B Tags)</div>')
-                    gr.HTML(value=_render_tech_diagnostics_html(forecaster))
+                    gr.HTML(value=_render_tech_diagnostics_html(forecaster, adv_pred.metadata, match_pred.metadata))
 
-    # ---------- Callbacks: Mode Toggle ----------
+    # ---------- Callbacks: Mode & Tool Switchers ----------
     mode_radio.change(
         fn=lambda m: (gr.update(visible=(m == "Simple Predict")), gr.update(visible=(m != "Simple Predict"))),
         inputs=[mode_radio],
         outputs=[simple_view, analyst_view],
         show_progress="hidden",
     )
+
+    sp_tool_radio.change(
+        fn=lambda t: (
+            gr.update(visible=(t == "Country Medals")),
+            gr.update(visible=(t == "Road to Final")),
+            gr.update(visible=(t == "Match Winner (A vs B)")),
+        ),
+        inputs=[sp_tool_radio],
+        outputs=[tool_medals_col, tool_adv_col, tool_match_col],
+        show_progress="hidden",
+    )
+
+    # ---------- Callbacks: Road to Final (Task 4) ----------
+    adv_preset_map = {p["key"]: p for p in adv_pred.presets}
+
+    def _adv_render(name_lbl, sp, sb, cc, pt, gl, age, n_ev, fs, start_pct, has_c, actual_flag=None, active_key=""):
+        inp = {
+            "country_code": cc, "discipline_name": sp, "stage_bucket": sb,
+            "participant_type": pt, "gender_label": gl, "age": float(age),
+            "num_events": int(n_ev), "stage_field_size": int(fs),
+            "start_order_pct": float(start_pct) / 100.0, "has_start_order": 1.0,
+            "has_coach": bool(has_c),
+        }
+        res = adv_pred.predict_advancement(inp)
+        get_monitor().log_prediction(
+            task="advancement",
+            profile_summary=f"{name_lbl} · {sp} ({sb})",
+            prediction_value=res["probability"],
+            conformal_label=res["verdict_tier"],
+            latency_ms=res["latency_ms"],
+        )
+        btn_updates = [
+            gr.update(elem_classes=["sp-preset-btn", "sp-preset-active"] if pk == active_key else ["sp-preset-btn"])
+            for pk in adv_preset_btns
+        ]
+        return (
+            render_adv_result_cards_html(name_lbl, sp, sb, res, actual_flag),
+            render_adv_takeaway_html(name_lbl, sp, sb, int(fs), res),
+            adv_pred.plot_driver_factors(res, height=265),
+            *btn_updates,
+        )
+
+    def _apply_adv_preset(pkey: str):
+        p = adv_preset_map[pkey]
+        out_r = _adv_render(
+            p["participant_name"], p["discipline_name"], p["stage_bucket"],
+            p["country_code"], p["participant_type"], p["gender_label"],
+            p["age"], p["num_events"], p["stage_field_size"],
+            int(round(p["start_order_pct"] * 100)), p["has_coach"],
+            actual_flag=p["actual_reached_final"], active_key=pkey,
+        )
+        return (
+            pkey, p["participant_name"],
+            p["discipline_name"], p["stage_bucket"], p["country_code"],
+            p["participant_type"], p["gender_label"],
+            float(p["age"]), int(p["num_events"]), int(p["stage_field_size"]),
+            int(round(p["start_order_pct"] * 100)), bool(p["has_coach"]),
+            *out_r,
+        )
+
+    adv_full_outs = [
+        adv_active_preset_state, adv_active_name_state,
+        adv_sport, adv_stage, adv_country, adv_ptype, adv_gender,
+        adv_age, adv_events, adv_field_sz, adv_start_pct, adv_coach,
+        adv_results_html, adv_takeaway_html, adv_drivers_plot,
+        *adv_preset_btns.values(),
+    ]
+    for pkey, btn in adv_preset_btns.items():
+        btn.click(fn=lambda k=pkey: _apply_adv_preset(k), inputs=[], outputs=adv_full_outs, show_progress="hidden")
+
+    adv_reset_btn.click(fn=lambda pk: _apply_adv_preset(pk if pk in adv_preset_map else adv_pred.presets[0]["key"]), inputs=[adv_active_preset_state], outputs=adv_full_outs, show_progress="hidden")
+
+    def _run_adv_custom(sp, sb, cc, pt, gl, age, n_ev, fs, start_pct, has_c):
+        nm = f"{match_pred.get_country_label(cc)} Entry"
+        return _adv_render(nm, sp, sb, cc, pt, gl, age, n_ev, fs, start_pct, has_c, actual_flag=None, active_key="")
+
+    adv_cust_inputs = [adv_sport, adv_stage, adv_country, adv_ptype, adv_gender, adv_age, adv_events, adv_field_sz, adv_start_pct, adv_coach]
+    adv_cust_outs = [adv_results_html, adv_takeaway_html, adv_drivers_plot, *adv_preset_btns.values()]
+    adv_update_btn.click(fn=_run_adv_custom, inputs=adv_cust_inputs, outputs=adv_cust_outs, show_progress="hidden")
+    for comp in (adv_sport, adv_stage, adv_country, adv_ptype, adv_gender, adv_coach):
+        comp.change(fn=_run_adv_custom, inputs=adv_cust_inputs, outputs=adv_cust_outs, show_progress="hidden")
+    for sl in (adv_age, adv_events, adv_field_sz, adv_start_pct):
+        sl.release(fn=_run_adv_custom, inputs=adv_cust_inputs, outputs=adv_cust_outs, show_progress="hidden")
+
+    # ---------- Callbacks: Match Winner (A vs B) (Task 5) ----------
+    mat_preset_map = {p["key"]: p for p in match_pred.presets}
+
+    def _mat_render(sp, na, nb, st, gen, age_a=None, ev_a=None, age_b=None, ev_b=None, active_key=""):
+        ov_a = {"age": age_a, "num_events": ev_a} if (age_a is not None or ev_a is not None) else None
+        ov_b = {"age": age_b, "num_events": ev_b} if (age_b is not None or ev_b is not None) else None
+        res = match_pred.predict_matchup(sp, na, nb, st, gen, ov_a, ov_b)
+        get_monitor().log_prediction(
+            task="matchup",
+            profile_summary=f"{sp}: {na} vs {nb} ({st})",
+            prediction_value=res["prob_a"],
+            conformal_label=f"{res['favorite_side']}:{res['tightness_label']}",
+            latency_ms=res["latency_ms"],
+        )
+        btn_updates = [
+            gr.update(elem_classes=["sp-preset-btn", "sp-preset-active"] if pk == active_key else ["sp-preset-btn"])
+            for pk in mat_preset_btns
+        ]
+        return (
+            render_match_hero_html(res),
+            render_match_result_cards_html(res),
+            render_match_takeaway_html(res),
+            match_pred.plot_matchup_factors(res, height=255),
+            *btn_updates,
+            res,
+        )
+
+    def _apply_mat_preset(pkey: str):
+        mp = mat_preset_map[pkey]
+        hero, cards, take, fig, *rest = _mat_render(mp["sport"], mp["noc_a"], mp["noc_b"], mp["stage_tier"], mp["gender_label"], active_key=pkey)
+        res = rest.pop()
+        return (
+            mp["sport"], mp["noc_a"], mp["noc_b"], mp["stage_tier"], mp["gender_label"],
+            round(float(res["profile_a"]["age"]), 1), max(1, int(round(float(res["profile_a"]["num_events"])))),
+            round(float(res["profile_b"]["age"]), 1), max(1, int(round(float(res["profile_b"]["num_events"])))),
+            hero, cards, take, fig, *rest,
+        )
+
+    mat_full_outs = [
+        mat_sport, mat_noc_a, mat_noc_b, mat_stage, mat_gender,
+        mat_age_a, mat_ev_a, mat_age_b, mat_ev_b,
+        mat_hero_html, mat_results_html, mat_takeaway_html, mat_factors_plot,
+        *mat_preset_btns.values(),
+    ]
+    for pkey, btn in mat_preset_btns.items():
+        btn.click(fn=lambda k=pkey: _apply_mat_preset(k), inputs=[], outputs=mat_full_outs, show_progress="hidden")
+
+    def _mat_swap(sp, na, nb, st, gen):
+        hero, cards, take, fig, *rest = _mat_render(sp, nb, na, st, gen, active_key="")
+        res = rest.pop()
+        return (
+            sp, nb, na, st, gen,
+            round(float(res["profile_a"]["age"]), 1), max(1, int(round(float(res["profile_a"]["num_events"])))),
+            round(float(res["profile_b"]["age"]), 1), max(1, int(round(float(res["profile_b"]["num_events"])))),
+            hero, cards, take, fig, *rest,
+        )
+
+    mat_swap_btn.click(fn=_mat_swap, inputs=[mat_sport, mat_noc_a, mat_noc_b, mat_stage, mat_gender], outputs=mat_full_outs, show_progress="hidden")
+
+    def _mat_reset_defaults(sp, na, nb, st, gen):
+        hero, cards, take, fig, *rest = _mat_render(sp, na, nb, st, gen, active_key="")
+        res = rest.pop()
+        return (
+            sp, na, nb, st, gen,
+            round(float(res["profile_a"]["age"]), 1), max(1, int(round(float(res["profile_a"]["num_events"])))),
+            round(float(res["profile_b"]["age"]), 1), max(1, int(round(float(res["profile_b"]["num_events"])))),
+            hero, cards, take, fig, *rest,
+        )
+
+    mat_reset_btn.click(fn=_mat_reset_defaults, inputs=[mat_sport, mat_noc_a, mat_noc_b, mat_stage, mat_gender], outputs=mat_full_outs, show_progress="hidden")
+
+    def _run_mat_custom(sp, na, nb, st, gen, age_a, ev_a, age_b, ev_b):
+        hero, cards, take, fig, *rest = _mat_render(sp, na, nb, st, gen, age_a, ev_a, age_b, ev_b, active_key="")
+        rest.pop()
+        return (hero, cards, take, fig, *rest)
+
+    mat_cust_inputs = [mat_sport, mat_noc_a, mat_noc_b, mat_stage, mat_gender, mat_age_a, mat_ev_a, mat_age_b, mat_ev_b]
+    mat_cust_outs = [mat_hero_html, mat_results_html, mat_takeaway_html, mat_factors_plot, *mat_preset_btns.values()]
+    mat_update_btn.click(fn=_run_mat_custom, inputs=mat_cust_inputs, outputs=mat_cust_outs, show_progress="hidden")
+    for comp in (mat_sport, mat_noc_a, mat_noc_b, mat_stage, mat_gender):
+        comp.change(fn=_mat_reset_defaults, inputs=[mat_sport, mat_noc_a, mat_noc_b, mat_stage, mat_gender], outputs=mat_full_outs, show_progress="hidden")
+    for sl in (mat_age_a, mat_ev_a, mat_age_b, mat_ev_b):
+        sl.release(fn=_run_mat_custom, inputs=mat_cust_inputs, outputs=mat_cust_outs, show_progress="hidden")
 
     # ---------- Callbacks: Simple Predict ----------
     def _clean_label(cc: str) -> str:
