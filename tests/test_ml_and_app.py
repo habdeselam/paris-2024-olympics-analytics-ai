@@ -262,6 +262,33 @@ class TestUIRegressionsAndQuality(unittest.TestCase):
         for banned in ("TF-IDF", "Brier", "ECE", "PR-AUC", "ROC-AUC", "OOF", "Conformal", "log-odds", "Pinball"):
             self.assertNotIn(banned, combined)
 
+    def test_predictor_about_descriptions_complete(self):
+        from src.ui.tabs.predictor import PREDICTOR_DESCRIPTIONS, render_predictor_about_html
+
+        expected_keys = (
+            "country_medals",
+            "road_to_final",
+            "match_winner",
+            "bio_sport",
+            "sport_investment",
+            "peak_age_career",
+            "podium_scout",
+            "head_to_head_duel",
+            "olympic_twin",
+            "overperformance_diag",
+        )
+        for key in expected_keys:
+            self.assertIn(key, PREDICTOR_DESCRIPTIONS)
+            html_out = render_predictor_about_html(key)
+            for token in ("pred-about-bar", "Predicting", "Based on", "Model"):
+                self.assertIn(token, html_out, f"Missing {token!r} in {key}")
+
+    def test_slicers_css_preserves_padding_and_alignment(self):
+        css = (ROOT_DIR / "src" / "ui" / "styles.css").read_text(encoding="utf-8")
+        self.assertIn(".main-workspace > div:not(.slicers-row-wrap)", css)
+        self.assertIn("#slicers-wrapper.slicers-row-wrap", css)
+        self.assertIn("padding: 12px 16px 10px 16px !important;", css)
+
 
 class TestTask4RoadToFinal(unittest.TestCase):
     def test_zero_leakage_contract(self):

@@ -42,6 +42,91 @@ SCENARIO_CHOICES: list[str] = [
     "Host-Nation Effect",
 ]
 
+PREDICTOR_DESCRIPTIONS: dict[str, dict[str, str]] = {
+    "country_medals": {
+        "predicts": "Expected total Olympic medals, 80% uncertainty range, and projected world rank (out of 206 NOCs) for a delegation.",
+        "based_on": "19 pre-Games delegation signals: squad size, sports & team entries, coaches, technical officials, gender mix, avg age, multi-event share, region, and host status.",
+        "model_badge": "CatBoost + Random Forest",
+        "model_detail": "60/40 log-space blend with conformal intervals (5×5 CV Spearman ρ = 0.823).",
+    },
+    "road_to_final": {
+        "predicts": "Probability (%) that an athlete or team advances from a heat, pool, quarterfinal, or semifinal to the medal Final.",
+        "based_on": "31 pre-round context signals across 10,433 entries: sport, current round, field size, draw/start position, format, age, events entered, coaching, and NOC depth.",
+        "model_badge": "CatBoost + LightGBM",
+        "model_detail": "60/40 Platt-calibrated blend (event-grouped CV; test ROC-AUC = 0.820).",
+    },
+    "match_winner": {
+        "predicts": "Symmetric head-to-head win probability for Side A vs. Side B (A% + B% = 100%) across 21 direct-bout Olympic sports.",
+        "based_on": "23 anti-symmetric A − B feature gaps across 2,935 bouts: sport, match round, gender, country sport strength, delegation scale, squad age, events, and coaching.",
+        "model_badge": "CatBoost + Random Forest",
+        "model_detail": "60/40 mirror-augmented blend with temperature calibration (test ROC-AUC = 0.701).",
+    },
+    "bio_sport": {
+        "predicts": "Top-5 best-matching Olympic disciplines out of all 45 Paris 2024 sports for a biography and athlete profile.",
+        "based_on": "Free-text hobbies, background & inspiration combined with age, height, gender, region, languages, and team preference (11,113 athletes).",
+        "model_badge": "TF-IDF + Calibrated LinearSVC",
+        "model_detail": "Multiclass text + profile classifier (test Top-1 = 70.8%, Top-5 = 92.6%).",
+    },
+    "sport_investment": {
+        "predicts": "Ranked sports where adding athletes, coaches, or teams produces the highest lift in a nation's chance of winning ≥1 medal.",
+        "based_on": "Pre-Games country × sport roster size, coaches, teams, specialization, sport competitiveness, and delegation capacity (2,056 entries; generalized to unseen NOCs).",
+        "model_badge": "CatBoost + LightGBM",
+        "model_detail": "60/40 Platt-calibrated blend (country-grouped CV; test ROC-AUC = 0.900).",
+    },
+    "peak_age_career": {
+        "predicts": "Each sport's medallist prime age window (25th–75th pct) and an athlete's 8-year medal trajectory across Paris 2024, LA 2028, and Brisbane 2032.",
+        "based_on": "Sport discipline, current age, gender, country depth, events entered, team format, and coaching (2,054 medallists + 11,113 athletes).",
+        "model_badge": "Quantile LightGBM + CatBoost",
+        "model_detail": "P25/P50/P75 peak-age regressors (MAE = 3.17 yrs) + calibrated age-curve classifier (test ROC-AUC = 0.863).",
+    },
+    "podium_scout": {
+        "predicts": "Individual athlete probability of winning ≥1 medal, conformal certainty tier, exact local SHAP drivers, and actionable counterfactual levers.",
+        "based_on": "48 strictly pre-Games features across 11,113 Olympians: demographics, event/team load, podium exposure, coaching origin, bio richness, and NOC/sport context.",
+        "model_badge": "CatBoost + LightGBM + XGBoost",
+        "model_detail": "90/5/5 isotonic-calibrated ensemble + split-conformal bands & exact TreeSHAP (test ROC-AUC = 0.923, PR-AUC = 0.803).",
+    },
+    "head_to_head_duel": {
+        "predicts": "Side-by-side individual medal probabilities for Athlete A vs. Athlete B plus the exact feature-level edge gap (ΔSHAP = A − B).",
+        "based_on": "Both athletes' aligned 48 pre-Games profile, event exposure, coaching, and national sport-depth signals compared directly.",
+        "model_badge": "CatBoost + LightGBM + XGBoost",
+        "model_detail": "Same 90/5/5 isotonic-calibrated athlete ensemble paired with Differential TreeSHAP.",
+    },
+    "olympic_twin": {
+        "predicts": "Sport archetype cluster membership (4 Olympic clusters), Top-5 closest Paris 2024 athlete twins, and Top-3 matching sports.",
+        "based_on": "12 full-coverage sport structure metrics (age, parity, team share, event load, global reach, schedule span, judged format) + your profile inputs.",
+        "model_badge": "K-Means (k=4) + PCA/MDS + k-NN",
+        "model_detail": "Unsupervised 45-sport clustering with standardized nearest-neighbor matching across 11,113 indexed Olympians.",
+    },
+    "overperformance_diag": {
+        "predicts": "Which of 206 delegations over- or under-performed expectations (Actual vs. Out-of-Fold Expected medals & Z-score) plus cross-task model health.",
+        "based_on": "19 pre-Games delegation capacity features evaluated out-of-fold across all 206 NOCs, alongside sealed-test metrics for Tasks 1–8.",
+        "model_badge": "CatBoost + Random Forest (OOF)",
+        "model_detail": "60/40 log-space delegation ensemble (Spearman ρ = 0.823, conformal q80 = 0.6062) + W&B Model Registry audit.",
+    },
+}
+
+
+def render_predictor_about_html(key: str) -> str:
+    """Render compact Predicting / Based on / Model description strip for a predictor."""
+    info = PREDICTOR_DESCRIPTIONS[key]
+    return (
+        '<div class="pred-about-bar">'
+        '<div class="pred-about-item">'
+        '<div class="pred-about-kicker">Predicting</div>'
+        f'<div class="pred-about-text">{html.escape(info["predicts"])}</div>'
+        "</div>"
+        '<div class="pred-about-item pred-about-item--muted">'
+        '<div class="pred-about-kicker">Based on</div>'
+        f'<div class="pred-about-text">{html.escape(info["based_on"])}</div>'
+        "</div>"
+        '<div class="pred-about-item pred-about-item--muted">'
+        '<div class="pred-about-kicker">Model</div>'
+        f'<div class="pred-about-text"><span class="pred-model-badge">{html.escape(info["model_badge"])}</span>'
+        f'{html.escape(info["model_detail"])}</div>'
+        "</div>"
+        "</div>"
+    )
+
 
 def _load_json(name: str) -> dict[str, Any]:
     path = MODELS_DIR / name
@@ -912,6 +997,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
         # ---- TOOL 1: COUNTRY MEDALS (DEFAULT) ----
         with gr.Column(visible=True) as tool_medals_col:
+            gr.HTML(value=render_predictor_about_html("country_medals"), elem_classes=["pred-about-wrap"])
             # Step 1 & Step 2 Card
             with gr.Column(elem_classes=["viz-card"]):
                 gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Country</div>')
@@ -1049,6 +1135,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
         adv_active_name_state = gr.State(value=init_adv_p["participant_name"])
 
         with gr.Column(visible=False) as tool_adv_col:
+            gr.HTML(value=render_predictor_about_html("road_to_final"), elem_classes=["pred-about-wrap"])
             with gr.Column(elem_classes=["viz-card"]):
                 gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Quick Example</div>')
                 with gr.Row(elem_classes=["sp-preset-row"]):
@@ -1112,6 +1199,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
         )
 
         with gr.Column(visible=False) as tool_match_col:
+            gr.HTML(value=render_predictor_about_html("match_winner"), elem_classes=["pred-about-wrap"])
             with gr.Column(elem_classes=["viz-card"]):
                 gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Headline Matchup</div>')
                 with gr.Row(elem_classes=["sp-preset-row"]):
@@ -1164,6 +1252,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
             init_np["gender"], init_np["is_team_athlete"], init_np["num_languages"], init_np["continent"],
         )
         with gr.Column(visible=False) as tool_nlp_col:
+            gr.HTML(value=render_predictor_about_html("bio_sport"), elem_classes=["pred-about-wrap"])
             with gr.Column(elem_classes=["viz-card"]):
                 gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Sample Profile</div>')
                 with gr.Row(elem_classes=["sp-preset-row"]):
@@ -1200,6 +1289,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
         init_inv_rec = inv_adv.recommend_sports(init_inv_noc, add_athletes=3, add_coaches=1, add_teams=0, scope="all", top_k=10)
         inv_noc_state = gr.State(value=init_inv_noc)
         with gr.Column(visible=False) as tool_inv_col:
+            gr.HTML(value=render_predictor_about_html("sport_investment"), elem_classes=["pred-about-wrap"])
             with gr.Column(elem_classes=["viz-card"]):
                 gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Country</div>')
                 with gr.Row(elem_classes=["sp-preset-row"]):
@@ -1246,6 +1336,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
             init_cp["num_events"], init_cp["is_team_athlete"], init_cp["has_coach"],
         )
         with gr.Column(visible=False) as tool_car_col:
+            gr.HTML(value=render_predictor_about_html("peak_age_career"), elem_classes=["pred-about-wrap"])
             with gr.Column(elem_classes=["viz-card"]):
                 gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick an Athlete Example</div>')
                 with gr.Row(elem_classes=["sp-preset-row"]):
@@ -1283,6 +1374,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
         with gr.Tabs(elem_classes=["ml-subtabs"]):
             # 6A: Podium Scout & Counterfactuals
             with gr.Tab("Podium Scout & Counterfactuals"):
+                gr.HTML(value=render_predictor_about_html("podium_scout"), elem_classes=["pred-about-wrap"])
                 with gr.Row(elem_classes=["legend-bar"]):
                     gr.HTML('<span class="legend-bar-label">Olympic Legends:</span>')
                     preset_btns: dict[str, gr.Button] = {}
@@ -1351,6 +1443,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
             # 6B: Head-to-Head Duel
             with gr.Tab("Head-to-Head Duel"):
+                gr.HTML(value=render_predictor_about_html("head_to_head_duel"), elem_classes=["pred-about-wrap"])
                 with gr.Row(elem_classes=["legend-bar"]):
                     gr.HTML('<span class="legend-bar-label">Quick Matchups:</span>')
                     duel_p1 = gr.Button("Nemour vs Biles", size="sm", elem_classes=["legend-chip-btn"], scale=0)
@@ -1379,6 +1472,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
             # 6C: Olympic Twin & 45-Sport Atlas
             with gr.Tab("Olympic Twin & 45-Sport Atlas"):
+                gr.HTML(value=render_predictor_about_html("olympic_twin"), elem_classes=["pred-about-wrap"])
                 with gr.Column(elem_classes=["viz-card"]):
                     with gr.Row(elem_classes=["card-header"]):
                         gr.HTML('<div class="card-title">45-Discipline Archetype Atlas (100%-Coverage Features)</div>', elem_classes=["card-title-wrap"])
@@ -1411,6 +1505,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
             # 6D: Overperformance & Technical ML Diagnostics
             with gr.Tab("Overperformance & Diagnostics"):
+                gr.HTML(value=render_predictor_about_html("overperformance_diag"), elem_classes=["pred-about-wrap"])
                 with gr.Row(elem_classes=["ml-grid-6-6"]):
                     with gr.Column(elem_classes=["viz-card"]):
                         with gr.Row(elem_classes=["card-header"]):

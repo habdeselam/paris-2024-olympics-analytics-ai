@@ -344,7 +344,7 @@ footer {
     overflow-x: hidden !important;
 }
 
-.main-workspace > div,
+.main-workspace > div:not(.slicers-row-wrap),
 .main-workspace .html-container,
 .main-workspace .prose {
     margin: 0 !important;
@@ -473,12 +473,16 @@ footer {
 }
 
 /* ---------- Persistent Filter Ribbon + Active Chips ---------- */
+.main-workspace > #slicers-wrapper.slicers-row-wrap,
+#slicers-wrapper.slicers-row-wrap,
 .slicers-row-wrap {
     flex: 0 0 auto !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
     background: var(--bg-surface) !important;
     border: 1px solid var(--border-subtle) !important;
     border-radius: var(--radius-card) !important;
-    padding: 10px 14px !important;
+    padding: 12px 16px 10px 16px !important;
     margin: 0 !important;
     box-shadow: var(--shadow-card) !important;
     position: relative !important;
@@ -486,9 +490,11 @@ footer {
     overflow: visible !important;
     display: flex !important;
     flex-direction: column !important;
-    gap: 8px !important;
+    gap: 10px !important;
 }
 
+.main-workspace > #slicers-wrapper.slicers-row-wrap.is-hidden,
+#slicers-wrapper.slicers-row-wrap.is-hidden,
 .slicers-row-wrap.is-hidden,
 #reset-slicer-btn.is-hidden,
 #exec-scope-pill.is-hidden {
@@ -498,8 +504,8 @@ footer {
 .slicers-row {
     display: grid !important;
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.45fr) minmax(0, 1.25fr) minmax(0, 1.0fr) minmax(0, 1.18fr) auto !important;
-    gap: 8px !important;
-    align-items: end !important;
+    gap: 10px !important;
+    align-items: start !important;
     width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -550,9 +556,9 @@ footer {
     font-weight: 700 !important;
     letter-spacing: 0.05em !important;
     text-transform: uppercase !important;
-    padding: 0 0 4px 2px !important;
+    padding: 0 0 5px 2px !important;
     margin: 0 !important;
-    line-height: 1.15 !important;
+    line-height: 1.2 !important;
     white-space: nowrap !important;
 }
 
@@ -568,17 +574,22 @@ footer {
     background: var(--bg-subtle) !important;
     border: 1px solid var(--border-strong) !important;
     border-radius: var(--radius-control) !important;
-    min-height: 34px !important;
+    min-height: 36px !important;
     height: auto !important;
-    padding: 2px 6px !important;
+    padding: 2px 8px !important;
     box-shadow: none !important;
     display: flex !important;
     flex-wrap: wrap !important;
     align-items: center !important;
-    gap: 3px !important;
+    gap: 4px !important;
     font-size: 11.5px !important;
     box-sizing: border-box !important;
     transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease !important;
+}
+
+.slicer-dd .wrap-inner:hover {
+    background: var(--bg-surface) !important;
+    border-color: #94A3B8 !important;
 }
 
 .slicer-dd .wrap-inner:focus-within {
@@ -587,13 +598,34 @@ footer {
     box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14) !important;
 }
 
+.slicer-dd .secondary-wrap {
+    display: flex !important;
+    align-items: center !important;
+    flex: 1 1 28px !important;
+    min-width: 28px !important;
+    min-height: 28px !important;
+    height: 28px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 4px !important;
+}
+
+.slicer-dd .icon-wrap {
+    display: inline-flex !important;
+    align-items: center !important;
+    color: var(--ink-muted) !important;
+    flex: 0 0 auto !important;
+}
+
 .slicer-dd input {
     font-size: 12px !important;
-    line-height: 1.3 !important;
+    line-height: 26px !important;
     color: var(--ink-primary) !important;
+    margin: 0 !important;
     padding: 0 2px !important;
     height: 26px !important;
     min-height: 26px !important;
+    min-width: 20px !important;
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -612,9 +644,10 @@ footer {
     border-radius: 6px !important;
     font-size: 11px !important;
     font-weight: 600 !important;
-    padding: 1px 6px !important;
-    margin: 1px 2px 1px 0 !important;
-    line-height: 1.35 !important;
+    padding: 2px 7px !important;
+    margin: 1px 0 !important;
+    max-width: 100%;
+    line-height: 1.3 !important;
 }
 
 .slicer-dd ul.options,
@@ -652,8 +685,9 @@ footer {
     flex-wrap: nowrap !important;
     align-items: center !important;
     gap: 3px !important;
-    height: 34px !important;
-    padding: 2px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 3px !important;
     margin: 0 !important;
     background: var(--bg-muted) !important;
     border: 1px solid var(--border-subtle) !important;
@@ -665,7 +699,7 @@ footer {
 .medal-slicer label {
     position: relative !important;
     height: 28px !important;
-    padding: 0 9px !important;
+    padding: 0 10px !important;
     margin: 0 !important;
     border-radius: 6px !important;
     border: 1px solid transparent !important;
@@ -681,6 +715,11 @@ footer {
     white-space: nowrap !important;
     box-shadow: none !important;
     transition: all 140ms ease !important;
+}
+
+.medal-slicer label:hover:not(.selected):not(:has(input:checked)) {
+    background: rgba(255, 255, 255, 0.70) !important;
+    color: var(--ink-primary) !important;
 }
 
 .medal-slicer label::before {
@@ -747,8 +786,8 @@ footer {
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    padding-top: 7px;
-    border-top: 1px solid #F1F5F9;
+    padding-top: 8px;
+    border-top: 1px solid #EEF2F6;
     font-size: 11px;
 }
 
@@ -1579,6 +1618,76 @@ footer {
 /* Comfortable spacing between stacked sliders & checkboxes */
 .ml-field-gap {
     margin-top: 8px !important;
+}
+
+/* Compact Predictor Description Strip (Predicting / Based on / Model) */
+.light-form .pred-about-wrap,
+.pred-about-wrap {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.pred-about-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.25fr) minmax(0, 1.05fr);
+    gap: 10px 18px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-left: 3px solid var(--brand-primary);
+    border-radius: var(--radius-panel);
+    padding: 10px 14px;
+    box-shadow: var(--shadow-card);
+    box-sizing: border-box;
+}
+
+.pred-about-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.pred-about-kicker {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--brand-primary);
+    line-height: 1.2;
+}
+
+.pred-about-item--muted .pred-about-kicker {
+    color: var(--ink-muted);
+}
+
+.pred-about-text {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--ink-secondary);
+    overflow-wrap: break-word;
+}
+
+.pred-about-text strong {
+    color: var(--ink-primary);
+    font-weight: 600;
+}
+
+.pred-model-badge {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--brand-primary-dark);
+    background: var(--brand-primary-tint);
+    border: 1px solid rgba(15, 118, 110, 0.22);
+    border-radius: 5px;
+    padding: 1px 6px;
+    margin-right: 4px;
+    vertical-align: baseline;
 }
 
 /* ---------- Consumer-Grade "Simple Predict" UI ---------- */
@@ -2590,6 +2699,15 @@ footer {
     }
     .slicers-row {
         grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+    }
+    .medal-slicer .wrap {
+        display: flex !important;
+        width: 100% !important;
+    }
+    .medal-slicer label {
+        flex: 1 1 0% !important;
+        padding: 0 6px !important;
     }
     .sp-accordion-buckets {
         grid-template-columns: 1fr !important;
@@ -2601,7 +2719,8 @@ footer {
     .viz-pair-36-64, .viz-pair-45-55, .viz-pair-48-52,
     .ml-grid-4-8, .ml-grid-5-7, .ml-grid-6-6, .ml-grid-7-5,
     .sp-result-grid, .sp-form-grid-3, .sp-form-grid-2, .sp-form-grid-match,
-    .sp-match-hero, .cf-grid, .cf-btn-row, .duel-picker-row, .duel-banner {
+    .sp-match-hero, .cf-grid, .cf-btn-row, .duel-picker-row, .duel-banner,
+    .pred-about-bar {
         grid-template-columns: 1fr !important;
     }
     .sp-tool-radio {

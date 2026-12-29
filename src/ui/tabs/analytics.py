@@ -112,8 +112,11 @@ INITIAL_RESIZE_JS = """() => {
       const host = document.getElementById(id);
       if (!host) return;
       const inp = host.querySelector("input");
-      if (inp && inp.getAttribute("placeholder") !== txt) {
-        inp.setAttribute("placeholder", txt);
+      if (!inp) return;
+      const hasTokens = host.querySelectorAll(".token").length > 0;
+      const desired = hasTokens ? "" : txt;
+      if (inp.getAttribute("placeholder") !== desired) {
+        inp.setAttribute("placeholder", desired);
       }
     });
   };
