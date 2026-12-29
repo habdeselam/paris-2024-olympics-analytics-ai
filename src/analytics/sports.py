@@ -1,13 +1,21 @@
 """Tab 4 Sports, Teams & Results — Dominance, Ecosystem, IRM/Qual Marks & Safe Medal Tagging."""
 
+from functools import lru_cache
 import html
 import re
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from src.analytics.filters import ALL_EVENT_FORMATS, PARIS_PALETTE
+from src.analytics.filters import ALL_EVENT_FORMATS, PARIS_PALETTE, load_datasets
+from src.ml.advancement import (
+    _FINAL_NEG_RE,
+    _FINAL_POS_RE,
+    _SUMMARY_RE,
+    classify_stage_bucket,
+)
 from src.ui.chart_theme import (
     PLOTLY_FONT_FAMILY,
     apply_editorial_layout,
@@ -276,8 +284,125 @@ def plot_team_ecosystem(
     mode: str = "rosters",
     height: int | None = 360,
 ) -> go.Figure:
-    """Team ecosystem: Team counts & median roster sizes, or 100% format mix by sport."""
-    mode = "format_mix" if mode == "format_mix" else "rosters"
+    """Team ecosystem: Team counts & median roster sizes, 100% format mix, or 45-sport DNA scatter."""
+    mode = mode if mode in ("rosters", "format_mix", "sport_dna") else "rosters"
+    if mode == "sport_dna":
+        ath = filtered["athletes"]
+        if ath.empty:
+            return _empty_figure("Sport Structural DNA", height=height, message="No athletes match selection")
+        judged_sports = _get_judged_sports()
+        work = ath.copy()
+        work["_is_fem"] = (work["gender"] == "Female").astype(float)
+        work["_is_team"] = work["is_team_athlete"].fillna(False).astype(bool).astype(float)
+        agg = work.groupby("primary_discipline", as_index=False).agg(
+            n_athletes=("code", "size"),
+            mean_age=("age", "mean"),
+            n_nocs=("country_code", "nunique"),
+            female_pct=("_is_fem", lambda s: float(s.mean() * 100.0)),
+            team_share_pct=("_is_team", lambda s: float(s.mean() * 100.0)),
+        ).dropna(subset=["mean_age"])
+        if agg.empty:
+            return _empty_figure("Sport Structural DNA", height=height, message="No age data matches selection")
+
+        agg["archetype"] = [
+            "Judged / Artistic"
+            if sp in judged_sports
+            else ("Team-Heavy (≥50%)" if tm >= 50.0 else "Individual / Race & Combat")
+            for sp, tm in zip(agg["primary_discipline"].astype(str), agg["team_share_pct"])
+        ]
+        # Greedy collision-free landmark labels (suppressed on small/flat country slices)
+        label_positions: dict[str, str] = {}
+        if len(agg) > 15 and int(agg["n_nocs"].nunique()) > 3:
+            x_span = max(float(agg["mean_age"].max() - agg["mean_age"].min()), 1.0)
+            y_span = max(float(agg["n_nocs"].max() - agg["n_nocs"].min()), 1.0)
+            candidates = pd.concat(
+                [
+                    agg.nlargest(2, "n_nocs"),
+                    agg.nlargest(1, "mean_age"),
+                    agg.nsmallest(1, "mean_age"),
+                    agg.nlargest(4, "n_athletes"),
+                ],
+                ignore_index=True,
+            ).drop_duplicates(subset=["primary_discipline"])
+            placed: list[tuple[float, float]] = []
+            for row in candidates.itertuples(index=False):
+                nx = float(row.mean_age) / x_span
+                ny = float(row.n_nocs) / y_span
+                if any(abs(nx - px) < 0.22 and abs(ny - py) < 0.16 for px, py in placed):
+                    continue
+                placed.append((nx, ny))
+                sp_name = str(row.primary_discipline)
+                # Put lowest-edge points below bubble so text never enters the middle cluster
+                label_positions[sp_name] = "bottom center" if float(row.n_nocs) < float(agg["n_nocs"].max()) * 0.22 else "top center"
+        max_n = max(float(agg["n_athletes"].max()), 1.0)
+        arch_colors = {
+            "Individual / Race & Combat": PARIS_PALETTE["teal"],
+            "Team-Heavy (≥50%)": PARIS_PALETTE["navy"],
+            "Judged / Artistic": PARIS_PALETTE["gold"],
+        }
+        fig = go.Figure()
+        for arch_name in ("Individual / Race & Combat", "Team-Heavy (≥50%)", "Judged / Artistic"):
+            sub = agg[agg["archetype"] == arch_name]
+            if sub.empty:
+                continue
+            sizes = 10.0 + np.sqrt(sub["n_athletes"].to_numpy(dtype=float) / max_n) * 24.0
+            texts = [_short_sport(sp, 14) if sp in label_positions else "" for sp in sub["primary_discipline"]]
+            text_pos = [label_positions.get(str(sp), "top center") for sp in sub["primary_discipline"]]
+            customdata = list(
+                zip(
+                    sub["primary_discipline"].astype(str),
+                    sub["n_athletes"].astype(int),
+                    sub["female_pct"].round(1),
+                    sub["team_share_pct"].round(1),
+                )
+            )
+            fig.add_trace(
+                go.Scatter(
+                    name=arch_name,
+                    x=sub["mean_age"].round(2),
+                    y=sub["n_nocs"].astype(int),
+                    mode="markers+text" if any(texts) else "markers",
+                    text=texts if any(texts) else None,
+                    textposition=text_pos if any(texts) else None,
+                    textfont=dict(size=9.5, color="#334155"),
+                    marker=dict(
+                        size=sizes,
+                        color=arch_colors[arch_name],
+                        opacity=0.84,
+                        line=dict(color="#FFFFFF", width=1.0),
+                    ),
+                    customdata=customdata,
+                    hovertemplate=(
+                        "<b>%{customdata[0]}</b> (" + arch_name + ")<br>"
+                        "Mean age: %{x:.1f} yrs · Competing NOCs: %{y:,}<br>"
+                        "Athletes: %{customdata[1]:,} · Female: %{customdata[2]:.1f}% · Team: %{customdata[3]:.1f}%<extra></extra>"
+                    ),
+                )
+            )
+        max_y = max(int(agg["n_nocs"].max()), 5)
+        min_y = int(agg["n_nocs"].min())
+        y_lo = min(-8.0, min_y - max_y * 0.12) if label_positions else min(0.0, min_y - 1.0)
+        apply_editorial_layout(
+            fig,
+            height=height,
+            show_top_legend=True,
+            margin=dict(l=46, r=24, t=38, b=34),
+            xaxis=dict(
+                title=dict(text="Mean Athlete Age (years)", font=dict(size=10.5, color="#64748B")),
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(
+                title=dict(text="Competing Countries (NOC Reach)", font=dict(size=10.5, color="#64748B")),
+                range=[y_lo, max_y * 1.18 + 2],
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+        )
+        return fig
+
     if mode == "format_mix":
         med = filtered["medals"]
         if med.empty:
@@ -353,6 +478,385 @@ def plot_team_ecosystem(
         fig, height=height, bargap=0.28,
         margin=dict(l=8, r=56, t=18, b=30),
         xaxis=dict(title=dict(text="Active Teams", font=dict(size=10.5, color="#64748B")), range=[0, max_cnt * 1.32 + 2], gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=10, color="#64748B")),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+    )
+    return fig
+
+
+@lru_cache(maxsize=1)
+def _get_multi_stage_event_codes() -> frozenset[str]:
+    """Compute true multi-stage events once on the full results table (prevents country-slice bias)."""
+    res = load_datasets()["results"]
+    stage_str = res["stage"].fillna("").astype(str)
+    is_summary = stage_str.str.contains(_SUMMARY_RE)
+    is_true_final = stage_str.str.contains(_FINAL_POS_RE) & ~stage_str.str.contains(_FINAL_NEG_RE)
+    fin_events = set(res.loc[is_true_final, "event_code"].dropna().astype(str).unique())
+    nonfin_events = set(res.loc[~is_true_final & ~is_summary, "event_code"].dropna().astype(str).unique())
+    return frozenset(fin_events & nonfin_events)
+
+
+@lru_cache(maxsize=1)
+def _get_judged_sports() -> frozenset[str]:
+    """Identify judged/subjective disciplines once from full technical officials table."""
+    tech = load_datasets()["technical_officials"]
+    out: set[str] = set()
+    for row in tech.itertuples(index=False):
+        if "judge" in str(getattr(row, "function", "") or "").lower():
+            raw = getattr(row, "disciplines", None)
+            if pd.notna(raw):
+                for tok in str(raw).split("|"):
+                    t = tok.strip()
+                    if t:
+                        out.add(t)
+    return frozenset(out)
+
+
+def plot_road_to_final_funnel(
+    filtered: dict[str, Any],
+    mode: str = "by_round",
+    height: int | None = 350,
+) -> go.Figure:
+    """Stage-to-final pass-through rates across multi-stage events (setup for Road to Final)."""
+    mode = "by_sport" if mode == "by_sport" else "by_round"
+    res = filtered["results"]
+    if res.empty:
+        return _empty_figure("Road-to-Final Advancement Funnel", height=height)
+
+    multi_events = _get_multi_stage_event_codes()
+    sub = res[res["event_code"].astype(str).isin(multi_events)].copy()
+    if sub.empty:
+        return _empty_figure("Road-to-Final Advancement Funnel", height=height, message="No multi-stage events match selection")
+
+    stage_str = sub["stage"].fillna("").astype(str)
+    is_summary = stage_str.str.contains(_SUMMARY_RE)
+    is_true_final = stage_str.str.contains(_FINAL_POS_RE) & ~stage_str.str.contains(_FINAL_NEG_RE)
+
+    fin_pairs = set(
+        zip(
+            sub.loc[is_true_final, "event_code"].astype(str),
+            sub.loc[is_true_final, "participant_code"].astype(str),
+        )
+    )
+    non_fin = sub.loc[(~is_true_final) & (~is_summary)].copy()
+    if non_fin.empty:
+        return _empty_figure("Road-to-Final Advancement Funnel", height=height, message="No qualifying rounds match selection")
+
+    non_fin["event_code_str"] = non_fin["event_code"].astype(str)
+    non_fin["participant_code_str"] = non_fin["participant_code"].astype(str)
+    non_fin["stage_bucket"] = stage_str.loc[non_fin.index].map(classify_stage_bucket)
+    non_fin["reached_final"] = [
+        1 if (ec, pc) in fin_pairs else 0
+        for ec, pc in zip(non_fin["event_code_str"], non_fin["participant_code_str"])
+    ]
+
+    if mode == "by_sport":
+        per_entry = non_fin.drop_duplicates(subset=["event_code_str", "participant_code_str"], keep="first")
+        agg = per_entry.groupby("discipline_name", as_index=False).agg(
+            entries=("reached_final", "size"),
+            advanced=("reached_final", "sum"),
+        )
+        agg["rate_pct"] = agg["advanced"] / np.maximum(agg["entries"], 1) * 100.0
+        pool = agg[agg["entries"] >= 20]
+        if len(pool) < 6:
+            pool = agg[agg["entries"] >= 5]
+        if pool.empty:
+            pool = agg
+        ordered = pool.sort_values(["rate_pct", "entries", "discipline_name"], ascending=[True, False, True])
+        if len(ordered) > 12:
+            sel = pd.concat([ordered.head(6), ordered.tail(6)], ignore_index=True).drop_duplicates(subset=["discipline_name"])
+            sel = sel.sort_values(["rate_pct", "discipline_name"], ascending=[False, True])
+        else:
+            sel = ordered.sort_values(["rate_pct", "discipline_name"], ascending=[False, True])
+        y_labels = [_short_sport(s, 18) for s in sel["discipline_name"]]
+        colors = [
+            PARIS_PALETTE["crimson"] if r < 20.0 else (PARIS_PALETTE["gold"] if r < 40.0 else PARIS_PALETTE["teal"])
+            for r in sel["rate_pct"]
+        ]
+        text_labels = [f"{r.rate_pct:.0f}% ({int(r.advanced)}/{int(r.entries)})" for r in sel.itertuples(index=False)]
+        customdata = list(zip(sel["discipline_name"].astype(str), sel["advanced"].astype(int), sel["entries"].astype(int)))
+        fig = go.Figure(
+            go.Bar(
+                y=y_labels,
+                x=sel["rate_pct"].round(1),
+                orientation="h",
+                marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+                text=text_labels,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#0F172A"),
+                customdata=customdata,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Event entries reaching Final: %{x:.1f}% (%{customdata[1]:,}/%{customdata[2]:,})<extra></extra>"
+                ),
+            )
+        )
+        apply_editorial_layout(
+            fig,
+            height=height,
+            bargap=0.28,
+            margin=dict(l=8, r=92, t=18, b=32),
+            xaxis=dict(
+                title=dict(text="Entries Reaching Medal Final (%) · tightest vs most open", font=dict(size=10.5, color="#64748B")),
+                range=[0, 112],
+                tickvals=[0, 25, 50, 75, 100],
+                ticktext=["0%", "25%", "50%", "75%", "100%"],
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels[::-1], tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+        )
+        return fig
+
+    # Default: by_round
+    dedup = non_fin.drop_duplicates(subset=["event_code_str", "stage_bucket", "participant_code_str"], keep="first")
+    stage_order = [
+        "Elimination Round",
+        "Heat / Qualification",
+        "Pool / Preliminary",
+        "Repechage / Playoff",
+        "Round of 16",
+        "Quarterfinal",
+        "Semifinal",
+    ]
+    agg = dedup.groupby("stage_bucket", as_index=False).agg(
+        entries=("reached_final", "size"),
+        advanced=("reached_final", "sum"),
+    )
+    agg["rate_pct"] = agg["advanced"] / np.maximum(agg["entries"], 1) * 100.0
+    agg = agg.set_index("stage_bucket").reindex([s for s in stage_order if s in set(agg["stage_bucket"])]).reset_index()
+    if agg.empty:
+        return _empty_figure("Road-to-Final Advancement Funnel", height=height)
+
+    # Display progression top-to-bottom: early rounds top -> Semifinal bottom
+    y_labels = agg["stage_bucket"].astype(str).tolist()
+    palette_ramp = {
+        "Elimination Round": "#64748B",
+        "Heat / Qualification": "#475569",
+        "Pool / Preliminary": "#334155",
+        "Repechage / Playoff": "#0284C7",
+        "Round of 16": "#0F766E",
+        "Quarterfinal": "#0D9488",
+        "Semifinal": PARIS_PALETTE["gold"],
+    }
+    colors = [palette_ramp.get(s, PARIS_PALETTE["teal"]) for s in y_labels]
+    text_labels = [f"{r.rate_pct:.1f}% ({int(r.advanced):,}/{int(r.entries):,})" for r in agg.itertuples(index=False)]
+    customdata = list(zip(agg["advanced"].astype(int), agg["entries"].astype(int)))
+
+    fig = go.Figure(
+        go.Bar(
+            y=y_labels,
+            x=agg["rate_pct"].round(1),
+            orientation="h",
+            marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+            text=text_labels,
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=9.5, color="#0F172A"),
+            customdata=customdata,
+            hovertemplate=(
+                "<b>%{y}</b><br>"
+                "Advanced to Final: %{x:.1f}% (%{customdata[0]:,} of %{customdata[1]:,})<extra></extra>"
+            ),
+        )
+    )
+    max_x = max(float(agg["rate_pct"].max()), 20.0)
+    apply_editorial_layout(
+        fig,
+        height=height,
+        bargap=0.30,
+        margin=dict(l=8, r=104, t=18, b=32),
+        xaxis=dict(
+            title=dict(text="Round Entrants Advancing to Medal Final (%)", font=dict(size=10.5, color="#64748B")),
+            range=[0, min(115.0, max_x * 1.32 + 6.0)],
+            tickvals=[0, 25, 50, 75, 100],
+            ticktext=["0%", "25%", "50%", "75%", "100%"],
+            gridcolor="#EDF2F7",
+            zeroline=False,
+            tickfont=dict(size=10, color="#64748B"),
+        ),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels[::-1], tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+    )
+    return fig
+
+
+def plot_head_to_head_analytics(
+    filtered: dict[str, Any],
+    mode: str = "by_noc",
+    height: int | None = 350,
+) -> go.Figure:
+    """Head-to-head W/L win rates & bout volume (setup for Match Winner A vs. B)."""
+    mode = "by_sport" if mode == "by_sport" else "by_noc"
+    res = filtered["results"]
+    if res.empty or "result_WLT" not in res.columns:
+        return _empty_figure("Head-to-Head Match Win Rates", height=height)
+
+    wl = res[res["result_WLT"].isin(["W", "L"])].copy()
+    if wl.empty:
+        return _empty_figure("Head-to-Head Match Win Rates", height=height, message="No W/L head-to-head bouts match selection")
+
+    wl["_w"] = (wl["result_WLT"] == "W").astype(int)
+    wl["_l"] = (wl["result_WLT"] == "L").astype(int)
+    n_active_nocs = int(wl["participant_country_code"].dropna().nunique())
+
+    if mode == "by_sport":
+        if n_active_nocs <= 3:
+            agg = (
+                wl.groupby("discipline_name", as_index=False)
+                .agg(wins=("_w", "sum"), losses=("_l", "sum"))
+            )
+            agg["bouts"] = agg["wins"] + agg["losses"]
+            agg["win_pct"] = agg["wins"] / np.maximum(agg["bouts"], 1) * 100.0
+            agg = agg.sort_values(["bouts", "wins", "discipline_name"], ascending=[True, True, False]).tail(12)
+            y_labels = [_short_sport(s, 18) for s in agg["discipline_name"]]
+            fig = go.Figure()
+            fig.add_trace(
+                go.Bar(
+                    name="Wins",
+                    y=y_labels,
+                    x=agg["wins"].astype(int),
+                    orientation="h",
+                    marker=dict(color=PARIS_PALETTE["teal"], line=dict(color="#FFFFFF", width=0.5)),
+                    customdata=list(zip(agg["discipline_name"].astype(str), agg["bouts"].astype(int), agg["win_pct"].round(1))),
+                    hovertemplate="<b>%{customdata[0]}</b><br>Wins: %{x:,} of %{customdata[1]:,} (%{customdata[2]:.1f}%)<extra></extra>",
+                )
+            )
+            fig.add_trace(
+                go.Bar(
+                    name="Losses",
+                    y=y_labels,
+                    x=agg["losses"].astype(int),
+                    orientation="h",
+                    marker=dict(color=PARIS_PALETTE["crimson"], line=dict(color="#FFFFFF", width=0.5)),
+                    customdata=list(zip(agg["discipline_name"].astype(str), agg["bouts"].astype(int), agg["win_pct"].round(1))),
+                    hovertemplate="<b>%{customdata[0]}</b><br>Losses: %{x:,} of %{customdata[1]:,} (Win rate %{customdata[2]:.1f}%)<extra></extra>",
+                )
+            )
+            apply_editorial_layout(
+                fig,
+                height=height,
+                show_top_legend=True,
+                barmode="stack",
+                bargap=0.28,
+                margin=dict(l=8, r=28, t=36, b=32),
+                xaxis=dict(title=dict(text="Head-to-Head Bouts (selected NOCs)", font=dict(size=10.5, color="#64748B")), gridcolor="#EDF2F7", zeroline=False, tickfont=dict(size=10, color="#64748B")),
+                yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+            )
+            return fig
+
+        wl["_is_team"] = (wl["participant_type"] == "Team").astype(float)
+        agg = wl.groupby("discipline_name", as_index=False).agg(
+            bouts=("_w", "sum"),
+            team_share=("_is_team", "mean"),
+            n_nocs=("participant_country_code", "nunique"),
+        )
+        agg = agg[agg["bouts"] > 0].sort_values(["bouts", "discipline_name"], ascending=[False, True]).head(12).iloc[::-1]
+        if agg.empty:
+            return _empty_figure("Head-to-Head Match Win Rates", height=height)
+        y_labels = [_short_sport(s, 18) for s in agg["discipline_name"]]
+        is_tm = agg["team_share"] >= 0.5
+        colors = [PARIS_PALETTE["navy"] if t else PARIS_PALETTE["teal"] for t in is_tm]
+        text_labels = [f"{int(b):,} bouts" for b in agg["bouts"]]
+        customdata = list(
+            zip(
+                agg["discipline_name"].astype(str),
+                ["Team" if t else "Individual" for t in is_tm],
+                agg["n_nocs"].astype(int),
+            )
+        )
+        max_b = max(int(agg["bouts"].max()), 1)
+        fig = go.Figure(
+            go.Bar(
+                y=y_labels,
+                x=agg["bouts"].astype(int),
+                orientation="h",
+                marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+                text=text_labels,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#0F172A"),
+                customdata=customdata,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b> (%{customdata[1]})<br>"
+                    "Total W/L matches: %{x:,} · NOCs: %{customdata[2]:,}<extra></extra>"
+                ),
+            )
+        )
+        apply_editorial_layout(
+            fig,
+            height=height,
+            bargap=0.28,
+            margin=dict(l=8, r=78, t=18, b=32),
+            xaxis=dict(
+                title=dict(text="Head-to-Head Bouts (teal = Individual · navy = Team)", font=dict(size=10.5, color="#64748B")),
+                range=[0, max_b * 1.28 + 1],
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+        )
+        return fig
+
+    # Default: by_noc
+    agg = wl.groupby("participant_country_code", as_index=False).agg(
+        wins=("_w", "sum"),
+        losses=("_l", "sum"),
+    )
+    agg["bouts"] = agg["wins"] + agg["losses"]
+    agg = agg[agg["bouts"] > 0].copy()
+    if agg.empty:
+        return _empty_figure("Head-to-Head Match Win Rates", height=height)
+    agg["win_pct"] = agg["wins"] / agg["bouts"] * 100.0
+
+    for min_b in (15, 8, 3, 1):
+        pool = agg[agg["bouts"] >= min_b]
+        if len(pool) >= 8 or min_b == 1:
+            break
+    top = (
+        pool.sort_values(["win_pct", "wins", "participant_country_code"], ascending=[False, False, True])
+        .head(12)
+        .iloc[::-1]
+    )
+    y_labels = top["participant_country_code"].astype(str).tolist()
+    colors = [PARIS_PALETTE["teal"] if w >= 50.0 else "#64748B" for w in top["win_pct"]]
+    text_labels = [f"{r.win_pct:.0f}% ({int(r.wins)}W–{int(r.losses)}L)" for r in top.itertuples(index=False)]
+    customdata = list(zip(top["wins"].astype(int), top["losses"].astype(int), top["bouts"].astype(int)))
+
+    fig = go.Figure(
+        go.Bar(
+            y=y_labels,
+            x=top["win_pct"].round(1),
+            orientation="h",
+            marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+            text=text_labels,
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=9.5, color="#0F172A"),
+            customdata=customdata,
+            hovertemplate=(
+                "<b>%{y}</b><br>"
+                "Win rate: %{x:.1f}%<br>"
+                "Record: %{customdata[0]}W–%{customdata[1]}L (%{customdata[2]} bouts)<extra></extra>"
+            ),
+        )
+    )
+    fig.add_vline(x=50, line_width=1.1, line_dash="dash", line_color="#94A3B8")
+    apply_editorial_layout(
+        fig,
+        height=height,
+        bargap=0.28,
+        margin=dict(l=8, r=98, t=18, b=32),
+        xaxis=dict(
+            title=dict(text="Match Win Rate (%) · dashed = 50% parity", font=dict(size=10.5, color="#64748B")),
+            range=[0, 114],
+            tickvals=[0, 25, 50, 75, 100],
+            ticktext=["0%", "25%", "50%", "75%", "100%"],
+            gridcolor="#EDF2F7",
+            zeroline=False,
+            tickfont=dict(size=10, color="#64748B"),
+        ),
         yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
     )
     return fig

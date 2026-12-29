@@ -8,6 +8,11 @@ import pandas as pd
 import plotly.graph_objects as go
 
 from src.analytics.filters import ALL_AGE_GROUPS, CONTINENT_COLORS, PARIS_PALETTE
+from src.ml.features import (
+    BIO_RICHNESS_FIELDS,
+    OCCUPATION_CATEGORIES,
+    categorize_occupation,
+)
 from src.ui.chart_theme import (
     PLOTLY_FONT_FAMILY,
     apply_editorial_layout,
@@ -764,5 +769,360 @@ def plot_medallist_drivers(
             tickfont=dict(size=10, color="#64748B"),
         ),
         yaxis=dict(showgrid=False, categoryorder="array", categoryarray=labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+    )
+    return fig
+
+
+def plot_peak_age_windows(
+    filtered: dict[str, Any],
+    mode: str = "extremes",
+    height: int | None = 350,
+) -> go.Figure:
+    """Medallist prime age windows (P25–P75 gold band & P50 peak vs all-athlete median)."""
+    mode = "med_vs_all" if mode == "med_vs_all" else "extremes"
+    ath = filtered["athletes"]
+    if ath.empty or "age" not in ath.columns:
+        return _empty_figure("Medallist Peak Age Windows", height=height, message="No age data matches selection")
+
+    ages = pd.to_numeric(ath["age"], errors="coerce")
+    is_med = _active_medallist_mask(filtered)
+    work = ath.assign(_age=ages, _is_med=is_med).dropna(subset=["_age", "primary_discipline"])
+    if work.empty or not work["_is_med"].any():
+        return _empty_figure("Medallist Peak Age Windows", height=height, message="No medallist ages match selection")
+
+    all_stats = work.groupby("primary_discipline", as_index=False).agg(
+        all_p50=("_age", "median"),
+        n_all=("_age", "size"),
+    )
+    med_only = work[work["_is_med"]]
+    med_stats = med_only.groupby("primary_discipline", as_index=False).agg(
+        med_p25=("_age", lambda s: float(np.percentile(s, 25))),
+        med_p50=("_age", "median"),
+        med_p75=("_age", lambda s: float(np.percentile(s, 75))),
+        n_med=("_age", "size"),
+    )
+    sp_df = all_stats.merge(med_stats, on="primary_discipline", how="inner")
+    if sp_df.empty:
+        return _empty_figure("Medallist Peak Age Windows", height=height, message="No medallist ages match selection")
+
+    pool = sp_df[sp_df["n_med"] >= 5]
+    if len(pool) < 6:
+        pool = sp_df[sp_df["n_med"] >= 2]
+    if pool.empty:
+        pool = sp_df
+
+    if mode == "med_vs_all":
+        top = (
+            pool.sort_values(["n_all", "n_med", "primary_discipline"], ascending=[False, False, True])
+            .head(12)
+            .copy()
+        )
+        top["delta"] = top["med_p50"] - top["all_p50"]
+        top = top.sort_values(["delta", "primary_discipline"], ascending=[True, False])
+        y_labels = [_short_sport(s, 18) for s in top["primary_discipline"]]
+        deltas = top["delta"].round(2).tolist()
+        colors = [PARIS_PALETTE["teal"] if d >= 0 else PARIS_PALETTE["gold"] for d in deltas]
+        text_labels = [
+            f"{d:+.1f}y ({r.med_p50:.0f} vs {r.all_p50:.0f})"
+            for d, r in zip(deltas, top.itertuples(index=False))
+        ]
+        min_x = min(min(deltas), -1.0)
+        max_x = max(max(deltas), 1.0)
+        span = max(max_x - min_x, 2.0)
+        customdata = list(
+            zip(
+                top["primary_discipline"].astype(str),
+                top["med_p50"].round(1),
+                top["all_p50"].round(1),
+                top["n_med"].astype(int),
+                top["n_all"].astype(int),
+            )
+        )
+        fig = go.Figure(
+            go.Bar(
+                y=y_labels,
+                x=deltas,
+                orientation="h",
+                marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+                text=text_labels,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#0F172A"),
+                customdata=customdata,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Medallist − Field median: %{x:+.1f} yrs<br>"
+                    "Medallist P50: %{customdata[1]:.1f}y (n=%{customdata[3]})<br>"
+                    "All athletes P50: %{customdata[2]:.1f}y (n=%{customdata[4]})<extra></extra>"
+                ),
+            )
+        )
+        fig.add_vline(x=0, line_width=1.1, line_color="#94A3B8")
+        apply_editorial_layout(
+            fig,
+            height=height,
+            bargap=0.28,
+            margin=dict(l=8, r=36, t=18, b=32),
+            xaxis=dict(
+                title=dict(text="Medallist Median − All-Athlete Median (years)", font=dict(size=10.5, color="#64748B")),
+                range=[min_x - span * 0.78, max_x + span * 0.56],
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+        )
+        return fig
+
+    # Default: extremes (6 youngest + 6 oldest sports by medallist peak P50)
+    ordered = pool.sort_values(["med_p50", "primary_discipline"], ascending=[True, True])
+    if len(ordered) > 12:
+        sel = pd.concat([ordered.head(6), ordered.tail(6)], ignore_index=True).drop_duplicates(
+            subset=["primary_discipline"]
+        )
+        sel = sel.sort_values(["med_p50", "primary_discipline"], ascending=[False, True])
+    else:
+        sel = ordered.sort_values(["med_p50", "primary_discipline"], ascending=[False, True])
+
+    y_labels = [_short_sport(s, 18) for s in sel["primary_discipline"]]
+    x_seg: list[float | None] = []
+    y_seg: list[str | None] = []
+    for lbl, r in zip(y_labels, sel.itertuples(index=False)):
+        x_seg.extend([float(r.med_p25), float(r.med_p75), None])
+        y_seg.extend([lbl, lbl, None])
+
+    custom_med = list(
+        zip(
+            sel["primary_discipline"].astype(str),
+            sel["med_p25"].round(1),
+            sel["med_p50"].round(1),
+            sel["med_p75"].round(1),
+            sel["all_p50"].round(1),
+            sel["n_med"].astype(int),
+        )
+    )
+    txt_labels = [f"{r.med_p25:.0f}–{r.med_p75:.0f}y (P50 {r.med_p50:.0f})" for r in sel.itertuples(index=False)]
+    min_age = float(min(sel["med_p25"].min(), sel["all_p50"].min()))
+    max_age = float(max(sel["med_p75"].max(), sel["all_p50"].max()))
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            name="Prime Band (P25–P75)",
+            x=x_seg,
+            y=y_seg,
+            mode="lines",
+            line=dict(color=PARIS_PALETTE["gold"], width=6),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            name="All-Athlete Median",
+            x=sel["all_p50"].round(1),
+            y=y_labels,
+            mode="markers",
+            marker=dict(color="#64748B", size=8, symbol="diamond-open", line=dict(width=1.6, color="#475569")),
+            customdata=custom_med,
+            hovertemplate="<b>%{customdata[0]}</b><br>All-athlete median: %{customdata[4]:.1f} yrs<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            name="Medallist Peak (P50)",
+            x=sel["med_p50"].round(1),
+            y=y_labels,
+            mode="markers",
+            marker=dict(color=PARIS_PALETTE["teal"], size=10, line=dict(width=1.2, color="#FFFFFF")),
+            customdata=custom_med,
+            hovertemplate=(
+                "<b>%{customdata[0]}</b><br>"
+                "Medallist prime band: %{customdata[1]:.1f}–%{customdata[3]:.1f} yrs<br>"
+                "Medallist peak (P50): %{customdata[2]:.1f} yrs (n=%{customdata[5]})<br>"
+                "Field median: %{customdata[4]:.1f} yrs<extra></extra>"
+            ),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=(sel["med_p75"] + 0.6).round(2),
+            y=y_labels,
+            mode="text",
+            text=txt_labels,
+            textposition="middle right",
+            textfont=dict(size=9.5, color="#334155"),
+            showlegend=False,
+            hoverinfo="skip",
+            cliponaxis=False,
+        )
+    )
+    apply_editorial_layout(
+        fig,
+        height=height,
+        show_top_legend=True,
+        margin=dict(l=8, r=104, t=38, b=32),
+        xaxis=dict(
+            title=dict(text="Age (years)", font=dict(size=10.5, color="#64748B")),
+            range=[max(10.0, min_age - 2.0), max_age + 9.0],
+            gridcolor="#EDF2F7",
+            zeroline=False,
+            tickfont=dict(size=10, color="#64748B"),
+        ),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels[::-1], tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+    )
+    return fig
+
+
+def plot_bio_and_occupations(
+    filtered: dict[str, Any],
+    mode: str = "occupations",
+    height: int | None = 350,
+) -> go.Figure:
+    """Pre-Games occupation mix & athlete bio richness by sport (setup for Bio → Sport Fit)."""
+    mode = "bio_by_sport" if mode == "bio_by_sport" else "occupations"
+    ath = filtered["athletes"]
+    if ath.empty:
+        return _empty_figure("Athlete Bio & Occupation Profiles", height=height)
+
+    is_med = _active_medallist_mask(filtered).to_numpy(dtype=bool)
+
+    if mode == "bio_by_sport":
+        present_cols = [c for c in BIO_RICHNESS_FIELDS if c in ath.columns]
+        if not present_cols:
+            return _empty_figure("Bio Richness by Sport", height=height, message="No bio fields available")
+        score = np.zeros(len(ath), dtype=float)
+        for col in present_cols:
+            s = ath[col]
+            valid = s.notna() & (s.astype(str).str.strip() != "") & (~s.astype(str).str.lower().isin(["nan", "<na>", "none"]))
+            score += valid.to_numpy(dtype=float)
+        n_fields = len(present_cols)
+        work = pd.DataFrame(
+            {
+                "discipline": ath["primary_discipline"].fillna("Unknown").astype(str).to_numpy(),
+                "bio_score": score,
+                "has_bio": (score > 0).astype(float),
+            }
+        )
+        agg = work.groupby("discipline", as_index=False).agg(
+            n_ath=("bio_score", "size"),
+            avg_bio=("bio_score", "mean"),
+            bio_cov_pct=("has_bio", lambda s: float(s.mean() * 100.0)),
+        )
+        pool = agg[agg["n_ath"] >= 15]
+        if len(pool) < 6:
+            pool = agg[agg["n_ath"] >= 5]
+        if pool.empty:
+            pool = agg
+        top = (
+            pool.sort_values(["avg_bio", "bio_cov_pct", "discipline"], ascending=[False, False, True])
+            .head(12)
+            .iloc[::-1]
+        )
+        y_labels = [_short_sport(s, 18) for s in top["discipline"]]
+        text_labels = [f"{r.avg_bio:.1f}/{n_fields} · {r.bio_cov_pct:.0f}% cov" for r in top.itertuples(index=False)]
+        customdata = list(
+            zip(
+                top["discipline"].astype(str),
+                top["n_ath"].astype(int),
+                top["bio_cov_pct"].round(1),
+            )
+        )
+        fig = go.Figure(
+            go.Bar(
+                y=y_labels,
+                x=top["avg_bio"].round(2),
+                orientation="h",
+                marker=dict(color=PARIS_PALETTE["teal"], line=dict(color="#FFFFFF", width=0.5)),
+                text=text_labels,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#0F172A"),
+                customdata=customdata,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    f"Avg populated bio fields: %{{x:.2f}} / {n_fields}<br>"
+                    "Athletes with ≥1 bio field: %{customdata[2]:.1f}%<br>"
+                    "Athletes in sport: %{customdata[1]:,}<extra></extra>"
+                ),
+            )
+        )
+        apply_editorial_layout(
+            fig,
+            height=height,
+            bargap=0.28,
+            margin=dict(l=8, r=102, t=18, b=32),
+            xaxis=dict(
+                title=dict(text=f"Avg Populated Bio Fields (out of {n_fields})", font=dict(size=10.5, color="#64748B")),
+                range=[0, max(float(n_fields) * 1.18, float(top["avg_bio"].max()) * 1.38 + 0.5)],
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+        )
+        return fig
+
+    # Default: occupations
+    occ_series = ath["occupation"].map(categorize_occupation) if "occupation" in ath.columns else pd.Series("Other", index=ath.index)
+    work = pd.DataFrame({"occ": occ_series.to_numpy(dtype=object), "is_med": is_med.astype(int)})
+    agg = work.groupby("occ", as_index=False).agg(
+        n_ath=("is_med", "size"),
+        n_med=("is_med", "sum"),
+    )
+    total_ath = max(int(len(work)), 1)
+    agg["share_pct"] = agg["n_ath"] / total_ath * 100.0
+    agg["med_rate_pct"] = agg["n_med"] / np.maximum(agg["n_ath"], 1) * 100.0
+    # Ensure predictable ordering when counts tie
+    order_rank = {c: i for i, c in enumerate(OCCUPATION_CATEGORIES)}
+    agg["_rk"] = agg["occ"].map(lambda x: order_rank.get(str(x), 99))
+    agg = agg.sort_values(["n_ath", "_rk"], ascending=[True, False])
+
+    occ_colors = {
+        "Full-Time Athlete": PARIS_PALETTE["teal"],
+        "Student-Athlete": "#0284C7",
+        "Military-Police": PARIS_PALETTE["gold"],
+        "Coach-Staff": "#475569",
+        "Other": "#94A3B8",
+    }
+    y_labels = agg["occ"].astype(str).tolist()
+    colors = [occ_colors.get(c, "#64748B") for c in y_labels]
+    text_labels = [
+        f"{int(r.n_ath):,} ({r.share_pct:.0f}%) · {r.med_rate_pct:.1f}% med"
+        for r in agg.itertuples(index=False)
+    ]
+    customdata = list(zip(agg["share_pct"].round(1), agg["n_med"].astype(int), agg["med_rate_pct"].round(1)))
+    max_x = max(int(agg["n_ath"].max()), 1)
+
+    fig = go.Figure(
+        go.Bar(
+            y=y_labels,
+            x=agg["n_ath"].astype(int),
+            orientation="h",
+            marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+            text=text_labels,
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=9.5, color="#0F172A"),
+            customdata=customdata,
+            hovertemplate=(
+                "<b>%{y}</b><br>"
+                "Athletes: %{x:,} (%{customdata[0]:.1f}% of selection)<br>"
+                "Medallists: %{customdata[1]:,} (%{customdata[2]:.1f}% rate)<extra></extra>"
+            ),
+        )
+    )
+    apply_editorial_layout(
+        fig,
+        height=height,
+        bargap=0.34,
+        margin=dict(l=8, r=118, t=18, b=32),
+        xaxis=dict(
+            title=dict(text="Athletes (with share % & medallist conversion)", font=dict(size=10.5, color="#64748B")),
+            range=[0, max_x * 1.44 + 1],
+            gridcolor="#EDF2F7",
+            zeroline=False,
+            tickfont=dict(size=10, color="#64748B"),
+        ),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
     )
     return fig
