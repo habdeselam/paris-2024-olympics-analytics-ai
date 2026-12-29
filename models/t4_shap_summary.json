@@ -1,0 +1,125 @@
+{
+  "shap_family": "catboost",
+  "top_features": [
+    {
+      "feature": "hi__discipline_name",
+      "label": "Discipline Name",
+      "mean_abs_shap": 0.33574,
+      "mean_signed_shap": -0.02637
+    },
+    {
+      "feature": "num__noc_sport_field_share",
+      "label": "NOC Sport Field Share",
+      "mean_abs_shap": 0.29342,
+      "mean_signed_shap": -0.00911
+    },
+    {
+      "feature": "low__stage_bucket_Semifinal",
+      "label": "Round: Semifinal",
+      "mean_abs_shap": 0.25667,
+      "mean_signed_shap": 0.04019
+    },
+    {
+      "feature": "hi__country_code",
+      "label": "Country Code",
+      "mean_abs_shap": 0.2381,
+      "mean_signed_shap": -0.01645
+    },
+    {
+      "feature": "num__stage_field_size",
+      "label": "Stage Field Size",
+      "mean_abs_shap": 0.19346,
+      "mean_signed_shap": 0.00511
+    },
+    {
+      "feature": "num__log_stage_field_size",
+      "label": "Log Stage Field Size",
+      "mean_abs_shap": 0.18136,
+      "mean_signed_shap": 0.00878
+    },
+    {
+      "feature": "num__bio_richness_score",
+      "label": "Bio Richness Score",
+      "mean_abs_shap": 0.15645,
+      "mean_signed_shap": -0.01097
+    },
+    {
+      "feature": "num__num_events",
+      "label": "Num Events",
+      "mean_abs_shap": 0.14143,
+      "mean_signed_shap": 0.02021
+    },
+    {
+      "feature": "num__noc_sport_athletes",
+      "label": "NOC Sport Athletes",
+      "mean_abs_shap": 0.1222,
+      "mean_signed_shap": -0.01367
+    },
+    {
+      "feature": "num__has_coach",
+      "label": "Has Coach",
+      "mean_abs_shap": 0.1067,
+      "mean_signed_shap": -0.00132
+    },
+    {
+      "feature": "num__start_order_pct",
+      "label": "Start Order %",
+      "mean_abs_shap": 0.10154,
+      "mean_signed_shap": 0.00321
+    },
+    {
+      "feature": "low__stage_bucket_Repechage / Playoff",
+      "label": "Round: Repechage / Playoff",
+      "mean_abs_shap": 0.08881,
+      "mean_signed_shap": 0.00212
+    },
+    {
+      "feature": "low__stage_bucket_Elimination Round",
+      "label": "Round: Elimination Round",
+      "mean_abs_shap": 0.07367,
+      "mean_signed_shap": 0.00957
+    },
+    {
+      "feature": "num__num_languages",
+      "label": "Num Languages",
+      "mean_abs_shap": 0.0573,
+      "mean_signed_shap": 0.00451
+    },
+    {
+      "feature": "num__sport_num_events",
+      "label": "Sport Num Events",
+      "mean_abs_shap": 0.05482,
+      "mean_signed_shap": -0.01263
+    },
+    {
+      "feature": "num__sport_athletes_per_event",
+      "label": "Sport Athletes Per Event",
+      "mean_abs_shap": 0.0522,
+      "mean_signed_shap": -0.02369
+    },
+    {
+      "feature": "num__age_minus_sport_median",
+      "label": "Age Minus Sport Median",
+      "mean_abs_shap": 0.04596,
+      "mean_signed_shap": 0.00572
+    },
+    {
+      "feature": "num__age",
+      "label": "Age",
+      "mean_abs_shap": 0.034,
+      "mean_signed_shap": -0.00514
+    },
+    {
+      "feature": "num__noc_tech_officials_count",
+      "label": "NOC Tech Officials Count",
+      "mean_abs_shap": 0.03181,
+      "mean_signed_shap": 0.00121
+    },
+    {
+      "feature": "num__roster_size",
+      "label": "Roster Size",
+      "mean_abs_shap": 0.03116,
+      "mean_signed_shap": -0.00117
+    }
+  ]
+}

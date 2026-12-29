@@ -372,7 +372,36 @@ def build_matchup_dataset(
     return X, y, meta_df, refs, noc_sport_profiles
 
 
-def _build_match_pipeline(family: str, random_state: int = 42) -> Pipeline:
+def default_match_params(family: str) -> dict[str, Any]:
+    """Return baseline hyperparameters for Task 5 model families."""
+    if family == "logreg":
+        return {"C": 0.4, "max_iter": 1000, "fit_intercept": False}
+    if family == "rf":
+        return {"n_estimators": 220, "max_depth": 9, "min_samples_leaf": 8}
+    if family == "lgbm":
+        return {
+            "n_estimators": 180,
+            "learning_rate": 0.035,
+            "num_leaves": 15,
+            "max_depth": 4,
+            "min_child_samples": 25,
+            "subsample": 0.85,
+            "subsample_freq": 1,
+            "colsample_bytree": 0.85,
+            "reg_lambda": 3.0,
+        }
+    if family == "catboost":
+        return {"iterations": 280, "learning_rate": 0.035, "depth": 4, "l2_leaf_reg": 6.0}
+    raise ValueError(f"Unknown matchup model family '{family}'.")
+
+
+def build_match_pipeline(
+    family: str,
+    params: dict[str, Any] | None = None,
+    random_state: int = 42,
+) -> Pipeline:
+    """Build a leak-free preprocessing + classifier pipeline for Task 5."""
+    p = {**default_match_params(family), **(params or {})}
     num_pipe = Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())])
     cat_pipe = Pipeline(
         [
@@ -386,44 +415,47 @@ def _build_match_pipeline(family: str, random_state: int = 42) -> Pipeline:
     )
 
     if family == "logreg":
-        clf: Any = LogisticRegression(C=0.4, max_iter=1000, fit_intercept=False, random_state=random_state)
+        clf: Any = LogisticRegression(random_state=random_state, **p)
     elif family == "rf":
-        clf = RandomForestClassifier(
-            n_estimators=220,
-            max_depth=9,
-            min_samples_leaf=8,
-            random_state=random_state,
-            n_jobs=-1,
-        )
+        clf = RandomForestClassifier(random_state=random_state, n_jobs=-1, **p)
     elif family == "lgbm":
-        clf = LGBMClassifier(
-            n_estimators=180,
-            learning_rate=0.035,
-            num_leaves=15,
-            max_depth=4,
-            min_child_samples=25,
-            subsample=0.85,
-            subsample_freq=1,
-            colsample_bytree=0.85,
-            reg_lambda=3.0,
-            random_state=random_state,
-            verbosity=-1,
-            n_jobs=1,
-        )
+        clf = LGBMClassifier(random_state=random_state, verbosity=-1, n_jobs=1, **p)
     elif family == "catboost":
         clf = CatBoostClassifier(
-            iterations=280,
-            learning_rate=0.035,
-            depth=4,
-            l2_leaf_reg=6.0,
             random_seed=random_state,
             verbose=0,
             allow_writing_files=False,
             thread_count=2,
+            **p,
         )
     else:
         raise ValueError(f"Unknown matchup model family '{family}'.")
     return Pipeline([("prep", prep), ("clf", clf)])
+
+
+def _build_match_pipeline(family: str, random_state: int = 42) -> Pipeline:
+    return build_match_pipeline(family, None, random_state=random_state)
+
+
+def evaluate_match_cv(
+    family: str,
+    params: dict[str, Any] | None,
+    X_tv: pd.DataFrame,
+    y_tv: np.ndarray,
+    strat_tv: pd.Series,
+    n_splits: int = 5,
+    random_state: int = 42,
+) -> tuple[np.ndarray, dict[str, float]]:
+    """Run mirrored symmetric StratifiedKFold CV over unique matches."""
+    pipe = build_match_pipeline(family, params=params, random_state=random_state)
+    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    oof = np.zeros(len(y_tv), dtype=float)
+    for tr_i, va_i in skf.split(X_tv, strat_tv):
+        X_tr_aug, y_tr_aug = _augment_mirror(X_tv.iloc[tr_i], y_tv[tr_i])
+        est = clone(pipe)
+        est.fit(X_tr_aug, y_tr_aug)
+        oof[va_i] = _predict_sym_raw(est, X_tv.iloc[va_i])
+    return oof, _eval_match(y_tv, oof)
 
 
 def _extract_match_presets(meta_df: pd.DataFrame, valid_sports: list[str]) -> list[dict[str, Any]]:
@@ -472,10 +504,13 @@ def _extract_match_presets(meta_df: pd.DataFrame, valid_sports: list[str]) -> li
 def fit_matchup_bundle(
     tables: dict[str, pd.DataFrame] | None = None,
     results_df: pd.DataFrame | None = None,
-) -> dict[str, Any]:
+    family_params: dict[str, dict[str, Any]] | None = None,
+    return_diagnostics: bool = False,
+) -> Any:
     """Train & benchmark 4 symmetric pairwise classifiers with exact mirror augmentation."""
     X, y, meta_df, refs, noc_sport_profiles = build_matchup_dataset(tables, results_df)
     y_arr = y.to_numpy(dtype=int)
+    fparams = family_params or {}
 
     strat_key = X["discipline_name"].astype(str)
     vc = strat_key.value_counts()
@@ -488,20 +523,12 @@ def fit_matchup_bundle(
     X_te, y_te = X.iloc[te_idx].reset_index(drop=True), y_arr[te_idx]
     strat_tv = strat_clean.iloc[tv_idx].reset_index(drop=True)
 
-    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     bench_rows: list[dict[str, Any]] = []
     oof_map: dict[str, np.ndarray] = {}
 
     for fam in MATCHUP_FAMILIES:
-        pipe = _build_match_pipeline(fam, random_state=42)
-        oof = np.zeros(len(y_tv), dtype=float)
-        for tr_i, va_i in skf.split(X_tv, strat_tv):
-            X_tr_aug, y_tr_aug = _augment_mirror(X_tv.iloc[tr_i], y_tv[tr_i])
-            est = clone(pipe)
-            est.fit(X_tr_aug, y_tr_aug)
-            oof[va_i] = _predict_sym_raw(est, X_tv.iloc[va_i])
+        oof, metrics = evaluate_match_cv(fam, fparams.get(fam), X_tv, y_tv, strat_tv, n_splits=5, random_state=42)
         oof_map[fam] = oof
-        metrics = _eval_match(y_tv, oof)
         bench_rows.append({"model_family": fam, **metrics})
 
     bench_rows.sort(key=lambda r: (-r["roc_auc"], r["brier_score"]))
@@ -538,19 +565,21 @@ def fit_matchup_bundle(
 
     # Evaluate Sealed Test (20% held-out matches, exact symmetry!)
     X_tv_aug, y_tv_aug = _augment_mirror(X_tv, y_tv)
-    p_te = np.zeros(len(y_te), dtype=float)
+    p_test_raw = np.zeros(len(y_te), dtype=float)
+    fitted_tv_map: dict[str, Pipeline] = {}
     for fam, w in chosen_members:
-        est = _build_match_pipeline(fam, random_state=42)
+        est = build_match_pipeline(fam, params=fparams.get(fam), random_state=42)
         est.fit(X_tv_aug, y_tv_aug)
-        p_te += w * _predict_sym_raw(est, X_te)
-    p_te = _apply_temp(p_te)
-    test_metrics = _eval_match(y_te, p_te)
+        fitted_tv_map[fam] = est
+        p_test_raw += w * _predict_sym_raw(est, X_te)
+    p_test_cal = _apply_temp(p_test_raw)
+    test_metrics = _eval_match(y_te, p_test_cal)
 
     # Fit production estimator(s) on 100% of matches (mirrored)
     X_all_aug, y_all_aug = _augment_mirror(X, y_arr)
     fitted_models: list[tuple[str, float, Pipeline]] = []
     for fam, w in chosen_members:
-        est = _build_match_pipeline(fam, random_state=42)
+        est = build_match_pipeline(fam, params=fparams.get(fam), random_state=42)
         est.fit(X_all_aug, y_all_aug)
         fitted_models.append((fam, float(w), est))
 
@@ -573,6 +602,7 @@ def fit_matchup_bundle(
     metadata = {
         "chosen_model": chosen_name,
         "members": {f: w for f, w in chosen_members},
+        "tuned_families": sorted(fparams.keys()),
         "calibration_method": cal_method,
         "temperature_coef": round(cal_coef, 4),
         "symmetry_guaranteed": True,
@@ -587,7 +617,7 @@ def fit_matchup_bundle(
         "benchmark_rows": bench_rows,
     }
 
-    return {
+    bundle = {
         "fitted_models": fitted_models,
         "temperature_coef": cal_coef,
         "refs": compact_refs,
@@ -600,6 +630,23 @@ def fit_matchup_bundle(
         "benchmark_df": pd.DataFrame(bench_rows),
         "metadata": metadata,
     }
+    if not return_diagnostics:
+        return bundle
+
+    from src.ml.diagnostics import compute_tree_shap_summary
+
+    shap_family = next((f for f in ("catboost", "lgbm", "rf") if f in fitted_tv_map), None)
+    shap_df = pd.DataFrame()
+    if shap_family is not None:
+        shap_df = compute_tree_shap_summary(fitted_tv_map[shap_family], X_te, max_samples=587, random_state=42)
+    diagnostics = {
+        "y_test": y_te,
+        "p_test_raw": p_test_raw,
+        "p_test_cal": p_test_cal,
+        "shap_family": shap_family,
+        "shap_df": shap_df,
+    }
+    return bundle, diagnostics
 
 
 class MatchWinPredictor:

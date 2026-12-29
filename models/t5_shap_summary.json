@@ -1,0 +1,125 @@
+{
+  "shap_family": "catboost",
+  "top_features": [
+    {
+      "feature": "num__diff_bio_richness_score",
+      "label": "Bio Richness Score (A \u2212 B)",
+      "mean_abs_shap": 0.19225,
+      "mean_signed_shap": 0.00127
+    },
+    {
+      "feature": "num__diff_noc_sport_athletes",
+      "label": "NOC Sport Athletes (A \u2212 B)",
+      "mean_abs_shap": 0.17942,
+      "mean_signed_shap": -0.00196
+    },
+    {
+      "feature": "num__diff_log_noc_sport_athletes",
+      "label": "Log NOC Sport Athletes (A \u2212 B)",
+      "mean_abs_shap": 0.1686,
+      "mean_signed_shap": -0.00147
+    },
+    {
+      "feature": "num__diff_age",
+      "label": "Age (A \u2212 B)",
+      "mean_abs_shap": 0.0624,
+      "mean_signed_shap": 0.00121
+    },
+    {
+      "feature": "num__diff_noc_sport_specialization",
+      "label": "NOC Sport Specialization (A \u2212 B)",
+      "mean_abs_shap": 0.0607,
+      "mean_signed_shap": 0.00061
+    },
+    {
+      "feature": "num__diff_noc_sport_field_share",
+      "label": "NOC Sport Field Share (A \u2212 B)",
+      "mean_abs_shap": 0.0602,
+      "mean_signed_shap": -0.00167
+    },
+    {
+      "feature": "num__diff_has_coach",
+      "label": "Has Coach (A \u2212 B)",
+      "mean_abs_shap": 0.05985,
+      "mean_signed_shap": -0.00137
+    },
+    {
+      "feature": "num__diff_num_languages",
+      "label": "Num Languages (A \u2212 B)",
+      "mean_abs_shap": 0.05483,
+      "mean_signed_shap": 0.00635
+    },
+    {
+      "feature": "num__diff_age_abs_dev_sport",
+      "label": "Age Abs Dev Sport (A \u2212 B)",
+      "mean_abs_shap": 0.05428,
+      "mean_signed_shap": -0.0005
+    },
+    {
+      "feature": "num__diff_noc_coach_per_athlete",
+      "label": "NOC Coach Per Athlete (A \u2212 B)",
+      "mean_abs_shap": 0.0453,
+      "mean_signed_shap": -0.00226
+    },
+    {
+      "feature": "num__diff_noc_sport_coaches",
+      "label": "NOC Sport Coaches (A \u2212 B)",
+      "mean_abs_shap": 0.04208,
+      "mean_signed_shap": -0.00783
+    },
+    {
+      "feature": "num__diff_log_noc_delegation_size",
+      "label": "Log NOC Delegation Size (A \u2212 B)",
+      "mean_abs_shap": 0.04058,
+      "mean_signed_shap": -0.00144
+    },
+    {
+      "feature": "num__diff_noc_num_sports",
+      "label": "NOC Num Sports (A \u2212 B)",
+      "mean_abs_shap": 0.03977,
+      "mean_signed_shap": 0.00178
+    },
+    {
+      "feature": "num__diff_noc_tech_officials_count",
+      "label": "NOC Tech Officials Count (A \u2212 B)",
+      "mean_abs_shap": 0.03699,
+      "mean_signed_shap": 0.00666
+    },
+    {
+      "feature": "cat__stage_tier_Early Round / Pool",
+      "label": "Round: Early Round / Pool",
+      "mean_abs_shap": 0.03044,
+      "mean_signed_shap": -0.00199
+    },
+    {
+      "feature": "num__diff_noc_sport_teams",
+      "label": "NOC Sport Teams (A \u2212 B)",
+      "mean_abs_shap": 0.02438,
+      "mean_signed_shap": -0.0048
+    },
+    {
+      "feature": "num__diff_noc_sport_has_official",
+      "label": "NOC Sport Has Official (A \u2212 B)",
+      "mean_abs_shap": 0.02085,
+      "mean_signed_shap": -0.00415
+    },
+    {
+      "feature": "cat__discipline_name_Judo",
+      "label": "Sport: Judo",
+      "mean_abs_shap": 0.0192,
+      "mean_signed_shap": 0.00093
+    },
+    {
+      "feature": "cat__discipline_name_Badminton",
+      "label": "Sport: Badminton",
+      "mean_abs_shap": 0.01833,
+      "mean_signed_shap": -0.00272
+    },
+    {
+      "feature": "num__diff_num_events",
+      "label": "Num Events (A \u2212 B)",
+      "mean_abs_shap": 0.01553,
+      "mean_signed_shap": -0.00336
+    }
+  ]
+}

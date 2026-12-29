@@ -417,7 +417,35 @@ def build_advancement_dataset(
     return X, y, event_groups, meta_df, refs
 
 
-def _build_adv_pipeline(family: str, random_state: int = 42) -> Pipeline:
+def default_adv_params(family: str) -> dict[str, Any]:
+    """Return baseline hyperparameters for Task 4 model families."""
+    if family == "logreg":
+        return {"C": 0.5, "max_iter": 1000}
+    if family == "rf":
+        return {"n_estimators": 220, "max_depth": 10, "min_samples_leaf": 5}
+    if family == "lgbm":
+        return {
+            "n_estimators": 220,
+            "learning_rate": 0.04,
+            "num_leaves": 23,
+            "min_child_samples": 20,
+            "subsample": 0.85,
+            "subsample_freq": 1,
+            "colsample_bytree": 0.85,
+            "reg_lambda": 2.0,
+        }
+    if family == "catboost":
+        return {"iterations": 320, "learning_rate": 0.04, "depth": 5, "l2_leaf_reg": 5.0}
+    raise ValueError(f"Unknown advancement model family '{family}'.")
+
+
+def build_adv_pipeline(
+    family: str,
+    params: dict[str, Any] | None = None,
+    random_state: int = 42,
+) -> Pipeline:
+    """Build a leak-free preprocessing + classifier pipeline for Task 4."""
+    p = {**default_adv_params(family), **(params or {})}
     num_pipe = Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())])
     low_pipe = Pipeline(
         [
@@ -441,43 +469,46 @@ def _build_adv_pipeline(family: str, random_state: int = 42) -> Pipeline:
     )
 
     if family == "logreg":
-        clf: Any = LogisticRegression(C=0.5, max_iter=1000, random_state=random_state)
+        clf: Any = LogisticRegression(random_state=random_state, **p)
     elif family == "rf":
-        clf = RandomForestClassifier(
-            n_estimators=220,
-            max_depth=10,
-            min_samples_leaf=5,
-            random_state=random_state,
-            n_jobs=-1,
-        )
+        clf = RandomForestClassifier(random_state=random_state, n_jobs=-1, **p)
     elif family == "lgbm":
-        clf = LGBMClassifier(
-            n_estimators=220,
-            learning_rate=0.04,
-            num_leaves=23,
-            min_child_samples=20,
-            subsample=0.85,
-            subsample_freq=1,
-            colsample_bytree=0.85,
-            reg_lambda=2.0,
-            random_state=random_state,
-            verbosity=-1,
-            n_jobs=1,
-        )
+        clf = LGBMClassifier(random_state=random_state, verbosity=-1, n_jobs=1, **p)
     elif family == "catboost":
         clf = CatBoostClassifier(
-            iterations=320,
-            learning_rate=0.04,
-            depth=5,
-            l2_leaf_reg=5.0,
             random_seed=random_state,
             verbose=0,
             allow_writing_files=False,
             thread_count=2,
+            **p,
         )
     else:
         raise ValueError(f"Unknown advancement model family '{family}'.")
     return Pipeline([("prep", prep), ("clf", clf)])
+
+
+def _build_adv_pipeline(family: str, random_state: int = 42) -> Pipeline:
+    return build_adv_pipeline(family, None, random_state=random_state)
+
+
+def evaluate_adv_cv(
+    family: str,
+    params: dict[str, Any] | None,
+    X_tv: pd.DataFrame,
+    y_tv: np.ndarray,
+    g_tv: pd.Series,
+    n_splits: int = 5,
+    random_state: int = 42,
+) -> tuple[np.ndarray, dict[str, float]]:
+    """Run event-grouped StratifiedGroupKFold CV and return OOF probabilities + metrics."""
+    pipe = build_adv_pipeline(family, params=params, random_state=random_state)
+    inner = StratifiedGroupKFold(n_splits=n_splits)
+    oof = np.zeros(len(y_tv), dtype=float)
+    for tr_i, va_i in inner.split(X_tv, y_tv, g_tv):
+        est = clone(pipe)
+        est.fit(X_tv.iloc[tr_i], y_tv[tr_i])
+        oof[va_i] = np.clip(est.predict_proba(X_tv.iloc[va_i])[:, 1], 1e-6, 1.0 - 1e-6)
+    return oof, _eval_binary(y_tv, oof)
 
 
 def _extract_adv_presets(meta_df: pd.DataFrame) -> list[dict[str, Any]]:
@@ -562,10 +593,13 @@ def _extract_adv_presets(meta_df: pd.DataFrame) -> list[dict[str, Any]]:
 def fit_advancement_bundle(
     tables: dict[str, pd.DataFrame] | None = None,
     results_df: pd.DataFrame | None = None,
-) -> dict[str, Any]:
+    family_params: dict[str, dict[str, Any]] | None = None,
+    return_diagnostics: bool = False,
+) -> Any:
     """Train & benchmark 4 classifiers with event-grouped Sealed Test & Platt calibration."""
     X, y, event_groups, meta_df, refs = build_advancement_dataset(tables, results_df)
     y_arr = y.to_numpy(dtype=int)
+    fparams = family_params or {}
 
     # Outer split: 5-fold StratifiedGroupKFold grouped by event_code -> fold 0 is Sealed Test (~20%)
     outer = StratifiedGroupKFold(n_splits=5)
@@ -574,19 +608,12 @@ def fit_advancement_bundle(
     X_tv, y_tv, g_tv = X.iloc[train_val_idx].reset_index(drop=True), y_arr[train_val_idx], event_groups.iloc[train_val_idx].reset_index(drop=True)
     X_te, y_te = X.iloc[test_idx].reset_index(drop=True), y_arr[test_idx]
 
-    inner = StratifiedGroupKFold(n_splits=5)
     bench_rows: list[dict[str, Any]] = []
     oof_map: dict[str, np.ndarray] = {}
 
     for fam in ADV_FAMILIES:
-        pipe = _build_adv_pipeline(fam, random_state=42)
-        oof = np.zeros(len(y_tv), dtype=float)
-        for tr_i, va_i in inner.split(X_tv, y_tv, g_tv):
-            est = clone(pipe)
-            est.fit(X_tv.iloc[tr_i], y_tv[tr_i])
-            oof[va_i] = np.clip(est.predict_proba(X_tv.iloc[va_i])[:, 1], 1e-6, 1.0 - 1e-6)
+        oof, metrics = evaluate_adv_cv(fam, fparams.get(fam), X_tv, y_tv, g_tv, n_splits=5, random_state=42)
         oof_map[fam] = oof
-        metrics = _eval_binary(y_tv, oof)
         bench_rows.append({"model_family": fam, **metrics})
 
     bench_rows.sort(key=lambda r: (-(r["pr_auc"] + r["roc_auc"]), r["brier_score"]))
@@ -614,19 +641,23 @@ def fit_advancement_bundle(
     cal_method = "platt_sigmoid" if use_platt else "none"
 
     # Evaluate Sealed Test (zero event overlap!)
-    test_probs = np.zeros(len(y_te), dtype=float)
+    p_test_raw = np.zeros(len(y_te), dtype=float)
+    fitted_tv_map: dict[str, Pipeline] = {}
     for fam, w in chosen_members:
-        est = _build_adv_pipeline(fam, random_state=42)
+        est = build_adv_pipeline(fam, params=fparams.get(fam), random_state=42)
         est.fit(X_tv, y_tv)
-        test_probs += w * np.clip(est.predict_proba(X_te)[:, 1], 1e-6, 1.0 - 1e-6)
+        fitted_tv_map[fam] = est
+        p_test_raw += w * np.clip(est.predict_proba(X_te)[:, 1], 1e-6, 1.0 - 1e-6)
     if calibrator is not None:
-        test_probs = np.clip(calibrator.predict_proba(logit(np.clip(test_probs, 1e-5, 1.0 - 1e-5)).reshape(-1, 1))[:, 1], 1e-6, 1.0 - 1e-6)
-    test_metrics = _eval_binary(y_te, test_probs)
+        p_test_cal = np.clip(calibrator.predict_proba(logit(np.clip(p_test_raw, 1e-5, 1.0 - 1e-5)).reshape(-1, 1))[:, 1], 1e-6, 1.0 - 1e-6)
+    else:
+        p_test_cal = p_test_raw.copy()
+    test_metrics = _eval_binary(y_te, p_test_cal)
 
     # Fit production estimator(s) on 100% of clean rows
     fitted_models: list[tuple[str, float, Pipeline]] = []
     for fam, w in chosen_members:
-        est = _build_adv_pipeline(fam, random_state=42)
+        est = build_adv_pipeline(fam, params=fparams.get(fam), random_state=42)
         est.fit(X, y_arr)
         fitted_models.append((fam, float(w), est))
 
@@ -651,6 +682,7 @@ def fit_advancement_bundle(
     metadata = {
         "chosen_model": chosen_name,
         "members": {f: w for f, w in chosen_members},
+        "tuned_families": sorted(fparams.keys()),
         "calibration_method": cal_method,
         "cv_strategy": "StratifiedGroupKFold(5-fold grouped by event_code; outer fold 0 sealed test)",
         "n_rows": int(len(X)),
@@ -666,7 +698,7 @@ def fit_advancement_bundle(
         "stage_base_rates": stage_base_rates,
     }
 
-    return {
+    bundle = {
         "fitted_models": fitted_models,
         "calibrator": calibrator,
         "refs": compact_refs,
@@ -679,6 +711,23 @@ def fit_advancement_bundle(
         "benchmark_df": pd.DataFrame(bench_rows),
         "metadata": metadata,
     }
+    if not return_diagnostics:
+        return bundle
+
+    from src.ml.diagnostics import compute_tree_shap_summary
+
+    shap_family = next((f for f, _ in chosen_members if f in ("catboost", "lgbm", "rf")), None)
+    shap_df = pd.DataFrame()
+    if shap_family and shap_family in fitted_tv_map:
+        shap_df = compute_tree_shap_summary(fitted_tv_map[shap_family], X_te, max_samples=500, random_state=42)
+    diagnostics = {
+        "y_test": y_te,
+        "p_test_raw": p_test_raw,
+        "p_test_cal": p_test_cal,
+        "shap_family": shap_family,
+        "shap_df": shap_df,
+    }
+    return bundle, diagnostics
 
 
 class RoadToFinalPredictor:

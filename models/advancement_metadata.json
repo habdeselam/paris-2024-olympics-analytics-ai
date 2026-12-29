@@ -4,6 +4,10 @@
     "catboost": 0.6,
     "lgbm": 0.4
   },
+  "tuned_families": [
+    "catboost",
+    "lgbm"
+  ],
   "calibration_method": "platt_sigmoid",
   "cv_strategy": "StratifiedGroupKFold(5-fold grouped by event_code; outer fold 0 sealed test)",
   "n_rows": 10433,
@@ -14,46 +18,46 @@
   "n_features": 31,
   "positive_rate": 0.3402,
   "cv_metrics_oof": {
-    "pr_auc": 0.7077,
-    "roc_auc": 0.8034,
-    "brier_score": 0.1639,
-    "log_loss": 0.4947,
-    "ece": 0.0137,
-    "f1": 0.576,
-    "accuracy": 0.7538,
+    "pr_auc": 0.7108,
+    "roc_auc": 0.8049,
+    "brier_score": 0.1632,
+    "log_loss": 0.4928,
+    "ece": 0.0089,
+    "f1": 0.5825,
+    "accuracy": 0.7572,
     "base_rate": 0.3402
   },
   "test_metrics": {
-    "pr_auc": 0.7119,
-    "roc_auc": 0.818,
-    "brier_score": 0.1601,
-    "log_loss": 0.4791,
-    "ece": 0.0211,
-    "f1": 0.5791,
-    "accuracy": 0.7526,
+    "pr_auc": 0.7146,
+    "roc_auc": 0.82,
+    "brier_score": 0.1594,
+    "log_loss": 0.4776,
+    "ece": 0.0164,
+    "f1": 0.5875,
+    "accuracy": 0.757,
     "base_rate": 0.3399
   },
   "benchmark_rows": [
     {
       "model_family": "catboost",
-      "pr_auc": 0.7052,
-      "roc_auc": 0.8026,
-      "brier_score": 0.1644,
-      "log_loss": 0.4961,
-      "ece": 0.0118,
-      "f1": 0.573,
-      "accuracy": 0.7538,
+      "pr_auc": 0.7077,
+      "roc_auc": 0.8042,
+      "brier_score": 0.1636,
+      "log_loss": 0.4938,
+      "ece": 0.0111,
+      "f1": 0.5793,
+      "accuracy": 0.7561,
       "base_rate": 0.3402
     },
     {
       "model_family": "lgbm",
-      "pr_auc": 0.704,
-      "roc_auc": 0.7995,
-      "brier_score": 0.1656,
-      "log_loss": 0.4994,
-      "ece": 0.0233,
-      "f1": 0.5758,
-      "accuracy": 0.749,
+      "pr_auc": 0.7065,
+      "roc_auc": 0.8007,
+      "brier_score": 0.1647,
+      "log_loss": 0.4971,
+      "ece": 0.016,
+      "f1": 0.576,
+      "accuracy": 0.7527,
       "base_rate": 0.3402
     },
     {
@@ -88,7 +92,11 @@
     "Round of 16": 0.3,
     "Semifinal": 0.608
   },
-  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/wduxuwns",
-  "wandb_model_artifact": "road-to-final-predictor:v0 (aliases: production, latest, v1-final)",
+  "sweep_ids": {
+    "catboost": "bzf36zqy",
+    "lgbm": "zscymw8z"
+  },
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/g2pxqfjq",
+  "wandb_model_artifact": "road-to-final-predictor:v1 (aliases: production, latest, v2-tuned)",
   "wandb_registry_path": "wandb-registry-model/road-to-final-predictor"
 }
