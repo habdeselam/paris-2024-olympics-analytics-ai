@@ -104,15 +104,11 @@ NAV_PAGES: list[dict[str, Any]] = [
     {
         "id": "ml_predictor",
         "section": "Machine Learning",
-        "label": "AI Predictor & SHAP",
-        "title": "AI Predictor & SHAP",
+        "label": "AI Predictor & Studio",
+        "title": "AI Predictor & Studio",
         "show_filters": False,
-        "status_note": "Steps 3 & 4 — src/ml/*",
-        "bullets": [
-            "Calibrated prediction model loaded from W&amp;B Model Registry",
-            "Per-prediction SHAP breakdown &amp; What-If simulator",
-            "User feedback buttons logged directly to W&amp;B",
-        ],
+        "status_note": "Live",
+        "bullets": [],
     },
     {
         "id": "ml_monitoring",
@@ -120,12 +116,8 @@ NAV_PAGES: list[dict[str, Any]] = [
         "label": "W&B MLOps & Monitor",
         "title": "W&B MLOps & Monitor",
         "show_filters": False,
-        "status_note": "Steps 3 & 4 — src/mlops/monitoring.py",
-        "bullets": [
-            "Dataset → Run → Model Registry lineage links",
-            "Live Gradio inference logs, latency &amp; error monitoring",
-            "Input distribution drift checks vs. training data",
-        ],
+        "status_note": "Live",
+        "bullets": [],
     },
 ]
 
@@ -168,6 +160,10 @@ INITIAL_RESIZE_JS = """() => {
   if (!window.__parisSidebarReady) {
     window.__parisSidebarReady = true;
     document.addEventListener("click", (evt) => {
+      const subTabBtn = evt.target && evt.target.closest ? evt.target.closest(".ml-subtabs .tab-nav button") : null;
+      if (subTabBtn) {
+        [80, 240, 480].forEach((ms) => setTimeout(() => fitPlots(), ms));
+      }
       const btn = evt.target && evt.target.closest ? evt.target.closest("#sidebar-toggle-btn") : null;
       if (!btn) return;
       const shell = document.querySelector(".app-shell");

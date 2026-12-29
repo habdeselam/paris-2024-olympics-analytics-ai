@@ -1614,6 +1614,560 @@ html, body {
     color: var(--brand-primary);
 }
 
+/* ---------- ML Studio Scrollable Pages (Pages 6 & 7 Only) ---------- */
+.page-body.page-scrollable {
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 0 4px 20px 0 !important;
+    gap: 12px !important;
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+.page-body.page-scrollable.page-inactive {
+    display: none !important;
+}
+
+.page-body.page-scrollable .viz-card {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+    padding: 12px 14px !important;
+}
+
+.page-body.page-scrollable .viz-card > div:not(.card-header) {
+    height: auto !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+}
+
+.page-body.page-scrollable [data-testid="plotly"],
+.page-body.page-scrollable .plot-container,
+.page-body.page-scrollable .js-plotly-plot {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+.ml-plot-box {
+    min-height: 315px !important;
+    width: 100% !important;
+}
+
+.ml-plot-tall {
+    min-height: 385px !important;
+    width: 100% !important;
+}
+
+.ml-plot-compact {
+    min-height: 245px !important;
+    width: 100% !important;
+}
+
+/* Editorial pill sub-tabs */
+.ml-subtabs {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+.ml-subtabs .tab-nav {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 10px !important;
+    padding: 5px !important;
+    box-shadow: var(--shadow-card) !important;
+    margin-bottom: 12px !important;
+}
+
+.ml-subtabs .tab-nav button {
+    border: 1px solid transparent !important;
+    border-radius: 7px !important;
+    background: transparent !important;
+    color: var(--ink-muted) !important;
+    font-size: 12px !important;
+    font-weight: 500 !important;
+    padding: 7px 14px !important;
+    margin: 0 !important;
+    transition: all 140ms ease !important;
+}
+
+.ml-subtabs .tab-nav button:hover {
+    background: var(--bg-muted) !important;
+    color: var(--ink-primary) !important;
+}
+
+.ml-subtabs .tab-nav button.selected {
+    background: var(--brand-primary) !important;
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+    box-shadow: 0 1px 3px rgba(15, 92, 110, 0.25) !important;
+}
+
+.ml-subtabs .tabitem {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+}
+
+/* Legend Preset Strip */
+.legend-bar {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    background: var(--bg-surface) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: var(--radius-card) !important;
+    padding: 8px 12px !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+.legend-bar-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-right: 4px;
+    white-space: nowrap;
+}
+
+.legend-chip-btn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: 0 !important;
+    border-radius: 999px !important;
+    background: var(--bg-subtle) !important;
+    border: 1px solid var(--border-strong) !important;
+    color: var(--ink-primary) !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    padding: 5px 11px !important;
+    min-height: 28px !important;
+    height: auto !important;
+    box-shadow: none !important;
+}
+
+.legend-chip-btn:hover {
+    background: var(--brand-primary-tint) !important;
+    border-color: var(--brand-primary) !important;
+    color: var(--brand-primary-dark) !important;
+}
+
+/* ML Input Column */
+.ml-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+    margin: 0 !important;
+    width: 100% !important;
+}
+
+.ml-cta-btn {
+    background: var(--brand-primary) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    border-radius: 8px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    padding: 9px 14px !important;
+    box-shadow: 0 1px 3px rgba(15, 92, 110, 0.28) !important;
+}
+
+.ml-cta-btn:hover {
+    background: var(--brand-primary-dark) !important;
+}
+
+.ml-sec-btn {
+    background: var(--bg-surface) !important;
+    color: var(--ink-secondary) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: 8px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    padding: 6px 11px !important;
+    box-shadow: none !important;
+}
+
+.ml-sec-btn:hover {
+    border-color: var(--brand-primary) !important;
+    color: var(--brand-primary) !important;
+}
+
+.ml-alert-btn {
+    background: rgba(185, 28, 28, 0.08) !important;
+    color: #991B1B !important;
+    border: 1px solid rgba(185, 28, 28, 0.28) !important;
+    border-radius: 8px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    padding: 6px 11px !important;
+}
+
+/* Verdict Hero Card + SVG Gauge */
+.verdict-hero {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 4px 2px;
+    flex-wrap: wrap;
+}
+
+.verdict-gauge-wrap {
+    flex: 0 0 190px;
+    text-align: center;
+}
+
+.verdict-details {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.verdict-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.verdict-athlete-name {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+}
+
+.verdict-sub {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.verdict-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.member-pill {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    background: var(--bg-muted);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-secondary);
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.status-pill-ok {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(15, 92, 110, 0.11);
+    border: 1px solid rgba(15, 92, 110, 0.28);
+    color: #0F5C6E;
+}
+
+.status-pill-gold {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(197, 155, 39, 0.16);
+    border: 1px solid rgba(197, 155, 39, 0.40);
+    color: #85630D;
+}
+
+.status-pill-warn {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #F1F5F9;
+    border: 1px solid #CBD5E1;
+    color: #334155;
+}
+
+.status-pill-alert {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(185, 28, 28, 0.11);
+    border: 1px solid rgba(185, 28, 28, 0.30);
+    color: #991B1B;
+}
+
+/* Counterfactual Lever Grid */
+.cf-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.cf-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-top: 3px solid var(--brand-primary);
+    border-radius: 10px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.cf-cat {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cf-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-primary);
+}
+
+.cf-delta {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: #0F5C6E;
+}
+
+.cf-delta.neg {
+    color: #B85D4B;
+}
+
+.cf-detail {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    line-height: 1.35;
+}
+
+.shap-note {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    border-top: 1px solid #F1F5F9;
+    padding-top: 6px;
+    margin-top: 2px;
+    line-height: 1.35;
+}
+
+/* Feedback Strip */
+.feedback-strip {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    background: var(--bg-subtle) !important;
+    border: 1px solid var(--border-subtle) !important;
+    border-radius: 10px !important;
+    padding: 8px 12px !important;
+}
+
+/* Duel Hero Banner */
+.duel-banner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 14px;
+    align-items: center;
+    padding: 6px 2px;
+}
+
+.duel-side {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 10px 14px;
+}
+
+.duel-side.side-a { border-left: 4px solid #0F5C6E; }
+.duel-side.side-b { border-right: 4px solid #C59B27; text-align: right; }
+
+.duel-prob {
+    font-family: var(--font-mono);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--ink-primary);
+}
+
+.duel-vs {
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    background: var(--bg-muted);
+    border: 1px solid var(--border-subtle);
+    padding: 6px 10px;
+    border-radius: 999px;
+}
+
+.duel-bar-track {
+    grid-column: 1 / -1;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(197, 155, 39, 0.30);
+    overflow: hidden;
+    display: flex;
+}
+
+.duel-bar-fill-a {
+    background: #0F5C6E;
+    height: 100%;
+    transition: width 240ms ease;
+}
+
+/* Twin List */
+.twin-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.twin-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    padding: 7px 10px;
+}
+
+.twin-row.top {
+    border-color: rgba(197, 155, 39, 0.55);
+    background: rgba(197, 155, 39, 0.06);
+}
+
+.twin-rank {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    width: 18px;
+    text-align: center;
+}
+
+.twin-info {
+    flex: 1 1 0%;
+    min-width: 0;
+}
+
+.twin-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.twin-meta {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.twin-sim {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: #0F5C6E;
+    background: rgba(15, 92, 110, 0.10);
+    padding: 2px 8px;
+    border-radius: 999px;
+    flex: 0 0 auto;
+}
+
+/* W&B Lineage Ribbon */
+.lineage-ribbon {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+}
+
+.lineage-node {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-top: 3px solid var(--brand-primary);
+    border-radius: 10px;
+    padding: 9px 11px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.lineage-node.gold { border-top-color: #C59B27; }
+
+.lineage-step {
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.lineage-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-primary);
+}
+
+.lineage-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lineage-link {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--brand-primary);
+    text-decoration: none;
+    margin-top: 2px;
+}
+
+.lineage-link:hover { text-decoration: underline; }
+
+@media (max-width: 959px) {
+    .cf-grid, .lineage-ribbon, .duel-banner {
+        grid-template-columns: 1fr;
+    }
+    .ml-row {
+        flex-direction: column !important;
+    }
+}
+
 footer {
     display: none !important;
 }
@@ -1865,8 +2419,12 @@ def build_sidebar_footer_html() -> str:
             <span class="nav-guide-val">Event-level</span>
         </div>
         <div class="nav-guide-row">
+            <span class="nav-guide-key">ML Suite</span>
+            <span class="nav-guide-val">3 Models</span>
+        </div>
+        <div class="nav-guide-row">
             <span class="nav-guide-key">W&amp;B</span>
-            <span class="nav-guide-val"><code>v3-step1-final</code></span>
+            <span class="nav-guide-val"><code>v2-final</code></span>
         </div>
     </div>
     """

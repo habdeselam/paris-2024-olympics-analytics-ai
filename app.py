@@ -1,6 +1,7 @@
-"""Gradio entry point — Executive Power BI Paris 2024 dashboard (zero gr.State, instant JS tabs)."""
+"""Gradio entry point — Executive Power BI Paris 2024 dashboard + AI Studio & W&B MLOps."""
 
 import html
+import os
 
 import gradio as gr
 
@@ -11,6 +12,7 @@ from src.analytics.filters import (
     get_filtered_datasets,
     load_datasets,
 )
+from src.ui.ml_tabs import build_ml_monitoring_tab, build_ml_predictor_tab
 from src.ui.tabs import (
     DEFAULT_PAGE_ID,
     INITIAL_RESIZE_JS,
@@ -155,10 +157,11 @@ def build_app() -> gr.Blocks:
                 for page in NAV_PAGES:
                     pid = page["id"]
                     active_cls = "page-active" if pid == DEFAULT_PAGE_ID else "page-inactive"
+                    extra_cls = ["page-scrollable"] if pid in ("ml_predictor", "ml_monitoring") else []
                     with gr.Column(
                         visible=True,
                         elem_id=f"page-{pid}",
-                        elem_classes=["page-body", active_cls],
+                        elem_classes=["page-body", active_cls, *extra_cls],
                     ):
                         if pid == "analytics_overview":
                             overview = build_overview_tab(initial_filtered)
@@ -170,6 +173,10 @@ def build_app() -> gr.Blocks:
                             sports = build_sports_tab(initial_filtered)
                         elif pid == "analytics_schedule":
                             schedule = build_schedule_tab(initial_filtered)
+                        elif pid == "ml_predictor":
+                            build_ml_predictor_tab(datasets["athletes"])
+                        elif pid == "ml_monitoring":
+                            build_ml_monitoring_tab()
                         else:
                             build_placeholder_page(pid)
 
@@ -435,8 +442,8 @@ demo = build_app()
 
 if __name__ == "__main__":
     demo.launch(
-        server_name="127.0.0.1",
-        server_port=7860,
+        server_name=os.getenv("GRADIO_SERVER_NAME", "127.0.0.1"),
+        server_port=int(os.getenv("GRADIO_SERVER_PORT", "7860")),
         theme=build_gradio_theme(),
         css=CUSTOM_CSS,
     )
