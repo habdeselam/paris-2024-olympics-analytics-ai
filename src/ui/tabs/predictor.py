@@ -10,12 +10,15 @@ import pandas as pd
 
 from src.config import ROOT_DIR
 from src.ml.advancement import RoadToFinalPredictor
+from src.ml.career_age import PeakAgeCareerForecaster
 from src.ml.clustering import OlympicTwinMatcher
 from src.ml.counterfactual import generate_counterfactuals
 from src.ml.delegation import NOC_PRESETS, DelegationForecaster
 from src.ml.features import OCCUPATION_CATEGORIES
+from src.ml.investment import SportInvestmentAdvisor
 from src.ml.matchup import MatchWinPredictor
 from src.ml.predict import LEGEND_PRESETS, MedalPredictor
+from src.ml.sport_nlp import BioSportClassifier
 from src.mlops.monitoring import get_monitor
 from src.ui.charts import format_human_sensitivity_chart, humanize_lever_label
 
@@ -57,6 +60,9 @@ class _MLServices:
         self.forecaster: DelegationForecaster | None = None
         self.advancement: RoadToFinalPredictor | None = None
         self.matchup: MatchWinPredictor | None = None
+        self.sport_nlp: BioSportClassifier | None = None
+        self.investment: SportInvestmentAdvisor | None = None
+        self.career_age: PeakAgeCareerForecaster | None = None
 
     def get_predictor(self) -> MedalPredictor:
         if self.predictor is None:
@@ -82,6 +88,21 @@ class _MLServices:
         if self.matchup is None:
             self.matchup = MatchWinPredictor.from_local()
         return self.matchup
+
+    def get_sport_nlp(self) -> BioSportClassifier:
+        if self.sport_nlp is None:
+            self.sport_nlp = BioSportClassifier.from_local()
+        return self.sport_nlp
+
+    def get_investment(self) -> SportInvestmentAdvisor:
+        if self.investment is None:
+            self.investment = SportInvestmentAdvisor.from_local()
+        return self.investment
+
+    def get_career_age(self) -> PeakAgeCareerForecaster:
+        if self.career_age is None:
+            self.career_age = PeakAgeCareerForecaster.from_local()
+        return self.career_age
 
 
 _SVC = _MLServices()
@@ -381,6 +402,145 @@ def render_match_takeaway_html(res: dict[str, Any]) -> str:
     return f'<div class="sp-takeaway-banner"><strong>Takeaway:</strong> {lead}{tail}</div>'
 
 
+def render_nlp_result_cards_html(res: dict[str, Any]) -> str:
+    """Render 3 plain-English Bio -> Sport cards (ZERO ML jargon!)."""
+    clues = res.get("matched_clues", [])
+    clue_html = (
+        '<div class="sp-clue-chips">' + "".join(f'<span class="sp-clue-pill">{html.escape(c)}</span>' for c in clues) + "</div>"
+        if clues
+        else '<div class="sp-card-sub">Driven mostly by age, height &amp; team preference</div>'
+    )
+    return f"""
+    <div class="sp-result-grid">
+      <div class="sp-result-card">
+        <div class="sp-card-kicker">Best Sport Match</div>
+        <div class="sp-card-val md">{html.escape(str(res['top_sport']))}</div>
+        <div class="sp-card-sub">Estimated fit score: <strong>{float(res['top_pct']):.1f}%</strong> among 45 sports</div>
+      </div>
+      <div class="sp-result-card slate">
+        <div class="sp-card-kicker">Top-5 Confidence</div>
+        <div class="sp-card-val">{float(res['top5_cumulative_pct']):.0f}%</div>
+        <div class="sp-card-sub">Combined score across your Top 5 sports &middot; {html.escape(str(res['confidence_label']))}</div>
+      </div>
+      <div class="sp-result-card {html.escape(str(res['confidence_tone']))}">
+        <div class="sp-card-kicker">Key Bio Clues</div>
+        {clue_html}
+      </div>
+    </div>
+    """
+
+
+def render_nlp_takeaway_html(res: dict[str, Any]) -> str:
+    top2 = res.get("top_sports", [])[:2]
+    runner = f" (followed by <strong>{html.escape(top2[1]['sport'])}</strong> at {float(top2[1]['pct']):.1f}%)" if len(top2) > 1 else ""
+    return (
+        f'<div class="sp-takeaway-banner">'
+        f"<strong>Takeaway:</strong> Based on your story and profile, <strong>{html.escape(str(res['top_sport']))}</strong> "
+        f"stands out as the closest Olympic match at <strong>{float(res['top_pct']):.1f}%</strong>{runner}."
+        f"</div>"
+    )
+
+
+def render_inv_result_cards_html(rec: dict[str, Any]) -> str:
+    """Render 3 plain-English Country Sport Investment ROI cards."""
+    if not rec.get("recommendations"):
+        return '<div class="sp-takeaway-banner">No sports match the selected scope.</div>'
+    top = rec["recommendations"][0]
+    return f"""
+    <div class="sp-result-grid">
+      <div class="sp-result-card">
+        <div class="sp-card-kicker">#1 Sport to Fund</div>
+        <div class="sp-card-val md">{html.escape(str(top['sport']))}</div>
+        <div class="sp-card-sub">{html.escape(str(rec['country_label']))} &middot; {html.escape(str(top['status']))} ({int(top['current_athletes'])} athletes now)</div>
+      </div>
+      <div class="sp-result-card slate">
+        <div class="sp-card-kicker">Estimated Medal Boost</div>
+        <div class="sp-card-val">{float(top['uplift_pp']):+.1f} pts</div>
+        <div class="sp-card-sub">From adding +{int(rec['add_athletes'])} athletes &amp; +{int(rec['add_coaches'])} coach(es)</div>
+      </div>
+      <div class="sp-result-card gold">
+        <div class="sp-card-kicker">Projected New Chance</div>
+        <div class="sp-card-val">{float(top['funded_pct']):.0f}%</div>
+        <div class="sp-card-sub">Up from {float(top['baseline_pct']):.0f}% baseline ({int(top['actual_medals_2024'])} medal(s) in 2024)</div>
+      </div>
+    </div>
+    """
+
+
+def render_inv_takeaway_html(rec: dict[str, Any]) -> str:
+    if not rec.get("recommendations"):
+        return ""
+    top = rec["recommendations"][0]
+    return (
+        f'<div class="sp-takeaway-banner">'
+        f"<strong>Takeaway:</strong> For <strong>{html.escape(str(rec['country_label']))}</strong>, investing "
+        f"+{int(rec['add_athletes'])} athletes and +{int(rec['add_coaches'])} coach(es) in "
+        f"<strong>{html.escape(str(top['sport']))}</strong> yields the strongest estimated lift "
+        f"(<strong>{float(top['uplift_pp']):+.1f} pts</strong> to {float(top['funded_pct']):.0f}% medal odds)."
+        f"</div>"
+    )
+
+
+def render_inv_table_html(rec: dict[str, Any]) -> str:
+    recs = rec.get("recommendations", [])
+    if not recs:
+        return '<div class="table-empty">No sports found for this filter.</div>'
+    rows = "".join(
+        f"<tr><td class='num cell-muted'>{i}</td>"
+        f"<td class='col-pin cell-strong'>{html.escape(str(r['sport']))}</td>"
+        f"<td class='badge-col'><span class='r-pill {'r-w' if r['status']=='Active' else 'r-q'}'>{html.escape(str(r['status']))}</span></td>"
+        f"<td class='num'>{int(r['current_athletes'])}</td>"
+        f"<td class='num'>{float(r['baseline_pct']):.1f}%</td>"
+        f"<td class='num'><strong>{float(r['funded_pct']):.1f}%</strong></td>"
+        f"<td class='num' style='color:#0F766E;font-weight:700;'>{float(r['uplift_pp']):+.1f} pts</td>"
+        f"<td class='num'>{int(r['actual_medals_2024'])}</td></tr>"
+        for i, r in enumerate(recs, start=1)
+    )
+    return (
+        '<div class="exec-table-scroll" style="max-height:460px;">'
+        '<table class="exec-table"><thead><tr>'
+        '<th class="num">#</th><th class="col-pin">Sport</th><th class="badge-col">Status</th>'
+        '<th class="num">2024 Squad</th><th class="num">Baseline</th><th class="num">Funded</th>'
+        '<th class="num">Boost</th><th class="num">2024 Medals</th>'
+        f'</tr></thead><tbody>{rows}</tbody></table></div>'
+    )
+
+
+def render_career_result_cards_html(name_label: str, res: dict[str, Any]) -> str:
+    """Render 3 plain-English Peak Age & Career Window cards."""
+    return f"""
+    <div class="sp-result-grid">
+      <div class="sp-result-card">
+        <div class="sp-card-kicker">Sport Prime Window</div>
+        <div class="sp-card-val">{float(res['prime_low']):.0f}&ndash;{float(res['prime_high']):.0f} yrs</div>
+        <div class="sp-card-sub">Typical peak: <strong>{float(res['prime_peak']):.1f} yrs</strong> in {html.escape(str(res['sport']))}</div>
+      </div>
+      <div class="sp-result-card {html.escape(str(res['phase_tone']))}">
+        <div class="sp-card-kicker">Current Career Phase</div>
+        <div class="sp-card-val md">{html.escape(str(res['career_phase']))}</div>
+        <div class="sp-card-sub">{html.escape(str(res['phase_desc']))}</div>
+      </div>
+      <div class="sp-result-card slate">
+        <div class="sp-card-kicker">Best Olympic Games</div>
+        <div class="sp-card-val md">{html.escape(str(res['best_games']))}</div>
+        <div class="sp-card-sub">2024: <strong>{float(res['prob_now']):.1f}%</strong> &middot; 2028: <strong>{float(res['prob_2028']):.1f}%</strong> &middot; 2032: <strong>{float(res['prob_2032']):.1f}%</strong></div>
+      </div>
+    </div>
+    """
+
+
+def render_career_takeaway_html(name_label: str, res: dict[str, Any]) -> str:
+    return (
+        f'<div class="sp-takeaway-banner">'
+        f"<strong>Takeaway:</strong> At <strong>{float(res['current_age']):.1f} yrs</strong> in "
+        f"<strong>{html.escape(str(res['sport']))}</strong>, {html.escape(name_label)} is rated "
+        f"<em>{html.escape(str(res['career_phase']))}</em> with peak window "
+        f"<strong>{float(res['prime_low']):.0f}&ndash;{float(res['prime_high']):.0f} yrs</strong> "
+        f"and strongest projected Games at <strong>{html.escape(str(res['best_games']))}</strong>."
+        f"</div>"
+    )
+
+
 # ---------- Analyst Lab HTML Helpers ----------
 
 def _render_gauge_svg(prob: float, threshold: float, band: list[float]) -> str:
@@ -614,25 +774,48 @@ def _render_tech_diagnostics_html(
     fc: DelegationForecaster,
     adv_meta: dict[str, Any] | None = None,
     mat_meta: dict[str, Any] | None = None,
+    nlp_meta: dict[str, Any] | None = None,
+    inv_meta: dict[str, Any] | None = None,
+    car_meta: dict[str, Any] | None = None,
 ) -> str:
     meta = fc.metadata
     m_oof = meta.get("metrics_oof", {})
-    am = adv_meta or {}
-    atm = am.get("test_metrics", {})
-    mm = mat_meta or {}
-    mtm = mm.get("test_metrics", {})
+    am, atm = adv_meta or {}, (adv_meta or {}).get("test_metrics", {})
+    mm, mtm = mat_meta or {}, (mat_meta or {}).get("test_metrics", {})
+    nm, ntm = nlp_meta or {}, (nlp_meta or {}).get("test_metrics", {})
+    im, itm = inv_meta or {}, (inv_meta or {}).get("test_metrics", {})
+    cm, ctm = car_meta or {}, (car_meta or {}).get("test_metrics", {})
+    cea = cm.get("engine_a_metrics", {})
     extra_rows = ""
     if atm:
         extra_rows += (
             f'<tr><td class="cell-strong">Task 4: Road to Final</td>'
             f'<td class="num"><code>{html.escape(str(am.get("chosen_model", "")))}</code> &middot; AUC {float(atm.get("roc_auc", 0)):.3f} / PR {float(atm.get("pr_auc", 0)):.3f}</td>'
-            f'<td class="cell-muted">Brier {float(atm.get("brier_score", 0)):.3f} &middot; ECE {float(atm.get("ece", 0)):.3f} &middot; <code>road-to-final-predictor:production</code></td></tr>'
+            f'<td class="cell-muted">Brier {float(atm.get("brier_score", 0)):.3f} &middot; <code>road-to-final-predictor:production</code></td></tr>'
         )
     if mtm:
         extra_rows += (
             f'<tr><td class="cell-strong">Task 5: Match Win (A vs B)</td>'
             f'<td class="num"><code>{html.escape(str(mm.get("chosen_model", "")))}</code> &middot; AUC {float(mtm.get("roc_auc", 0)):.3f} / Acc {float(mtm.get("accuracy", 0))*100:.1f}%</td>'
-            f'<td class="cell-muted">Brier {float(mtm.get("brier_score", 0)):.3f} &middot; exact symmetry &middot; <code>match-win-predictor:production</code></td></tr>'
+            f'<td class="cell-muted">exact symmetry &middot; <code>match-win-predictor:production</code></td></tr>'
+        )
+    if ntm:
+        extra_rows += (
+            f'<tr><td class="cell-strong">Task 6: Bio &rarr; 45 Sports (NLP)</td>'
+            f'<td class="num"><code>{html.escape(str(nm.get("chosen_model", "")))}</code> &middot; T1 {float(ntm.get("top1_accuracy", 0))*100:.1f}% / T5 {float(ntm.get("top5_accuracy", 0))*100:.1f}%</td>'
+            f'<td class="cell-muted">TF-IDF + profile &middot; <code>nlp-sport-classifier:production</code></td></tr>'
+        )
+    if itm:
+        extra_rows += (
+            f'<tr><td class="cell-strong">Task 7: Sport Investment ROI</td>'
+            f'<td class="num"><code>{html.escape(str(im.get("chosen_model", "")))}</code> &middot; AUC {float(itm.get("roc_auc", 0)):.3f} / PR {float(itm.get("pr_auc", 0)):.3f}</td>'
+            f'<td class="cell-muted">unseen NOCs &middot; <code>sport-investment-advisor:production</code></td></tr>'
+        )
+    if ctm:
+        extra_rows += (
+            f'<tr><td class="cell-strong">Task 8: Peak Age &amp; Career</td>'
+            f'<td class="num"><code>{html.escape(str(cm.get("chosen_model", "")))}</code> &middot; MAE {float(cea.get("median_mae_years", 0)):.2f}y / AUC {float(ctm.get("roc_auc", 0)):.3f}</td>'
+            f'<td class="cell-muted">Quantile + Curve &middot; <code>peak-age-career-forecaster:production</code></td></tr>'
         )
     return f"""
     <div class="exec-table-scroll">
@@ -660,6 +843,9 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
     forecaster = _SVC.get_forecaster()
     adv_pred = _SVC.get_advancement()
     match_pred = _SVC.get_matchup()
+    nlp_clf = _SVC.get_sport_nlp()
+    inv_adv = _SVC.get_investment()
+    car_fc = _SVC.get_career_age()
     refs = predictor.reference_tables
 
     country_choices = [(lbl, cc) for cc, lbl in sorted(refs["country_labels"].items(), key=lambda kv: kv[1])]
@@ -705,17 +891,23 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
     # ==================== VIEW 1: SIMPLE PREDICT (DEFAULT) ====================
     with gr.Column(visible=True, elem_classes=["light-form"]) as simple_view:
-        # 3-Tool Selector Strip
+        # 6-Tool Selector Strip
         with gr.Row(elem_classes=["sp-tool-bar"]):
-            gr.HTML('<span class="sp-inline-lbl">Choose a Predictor:</span>')
+            gr.HTML('<span class="sp-inline-lbl">Predictor:</span>')
             sp_tool_radio = gr.Radio(
-                choices=["Country Medals", "Road to Final", "Match Winner (A vs B)"],
+                choices=[
+                    "Country Medals",
+                    "Road to Final",
+                    "Match Winner (A vs B)",
+                    "Bio → Sport Fit",
+                    "Best Sport to Fund",
+                    "Peak Age & Career",
+                ],
                 value="Country Medals",
                 show_label=False,
                 container=False,
                 elem_classes=["sp-tool-radio", "light-form"],
-                scale=0,
-                min_width=460,
+                scale=1,
             )
 
         # ---- TOOL 1: COUNTRY MEDALS (DEFAULT) ----
@@ -965,6 +1157,118 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
                     mat_reset_btn = gr.Button("Reset to Country Defaults", variant="secondary", elem_classes=["ml-sec-btn"], scale=0)
                     mat_update_btn = gr.Button("Update Matchup", variant="primary", elem_classes=["ml-cta-btn"], scale=0)
 
+        # ---- TOOL 4: BIO -> SPORT FIT (TASK 6 / #6) ----
+        init_np = nlp_clf.presets[0]
+        init_np_res = nlp_clf.predict_sport(
+            init_np["bio_text"], init_np["age"], init_np["height_cm"],
+            init_np["gender"], init_np["is_team_athlete"], init_np["num_languages"], init_np["continent"],
+        )
+        with gr.Column(visible=False) as tool_nlp_col:
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Sample Profile</div>')
+                with gr.Row(elem_classes=["sp-preset-row"]):
+                    nlp_preset_btns: dict[str, gr.Button] = {}
+                    for idx, np_p in enumerate(nlp_clf.presets):
+                        cls = ["sp-preset-btn", "sp-preset-active"] if idx == 0 else ["sp-preset-btn"]
+                        nlp_preset_btns[np_p["key"]] = gr.Button(np_p["label"], size="sm", elem_classes=cls, scale=0, min_width=40)
+
+                gr.HTML('<div class="sp-step-label" style="margin-top:10px;">Step 2 &mdash; Or Describe Your Background &amp; Profile</div>')
+                nlp_bio_box = gr.Textbox(
+                    label="Hobbies, Background, Inspiration or Dream Sport",
+                    value=init_np["bio_text"],
+                    lines=2,
+                    placeholder="e.g. Love swimming laps in the pool, endurance workouts, music and racing...",
+                )
+                with gr.Row(elem_classes=["sp-form-grid-3"]):
+                    nlp_age = gr.Slider(label="Age (yrs)", minimum=12, maximum=60, step=1, value=float(init_np["age"]))
+                    nlp_height = gr.Slider(label="Height cm (0 = skip)", minimum=0, maximum=220, step=1, value=float(init_np["height_cm"]))
+                    nlp_continent = gr.Dropdown(label="Region", choices=nlp_clf.valid_continents, value=init_np["continent"])
+                with gr.Row(elem_classes=["sp-form-grid-2"]):
+                    nlp_gender = gr.Radio(label="Gender", choices=nlp_clf.valid_genders, value=init_np["gender"])
+                    nlp_team = gr.Checkbox(label="Prefer Team / Relay Sports", value=bool(init_np["is_team_athlete"]))
+                with gr.Row():
+                    nlp_run_btn = gr.Button("Find My Best Sports", variant="primary", elem_classes=["ml-cta-btn"], scale=0)
+
+            nlp_results_html = gr.HTML(value=render_nlp_result_cards_html(init_np_res))
+            nlp_takeaway_html = gr.HTML(value=render_nlp_takeaway_html(init_np_res))
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="card-title-block"><div class="card-title">Top 5 Matching Olympic Sports</div><div class="card-subtitle">Predicted from text clues + basic profile across all 45 Paris 2024 sports</div></div>')
+                nlp_plot = gr.Plot(value=nlp_clf.plot_top5_sports(init_np_res, height=255), show_label=False, container=False, elem_classes=["plot-compact"])
+
+        # ---- TOOL 5: BEST SPORT TO FUND (TASK 7 / #7) ----
+        init_inv_noc = "ALG" if "ALG" in inv_adv.valid_nocs else inv_adv.valid_nocs[0]
+        init_inv_rec = inv_adv.recommend_sports(init_inv_noc, add_athletes=3, add_coaches=1, add_teams=0, scope="all", top_k=10)
+        inv_noc_state = gr.State(value=init_inv_noc)
+        with gr.Column(visible=False) as tool_inv_col:
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick a Country</div>')
+                with gr.Row(elem_classes=["sp-preset-row"]):
+                    inv_preset_btns: dict[str, gr.Button] = {}
+                    for cc, lbl in COUNTRY_PRESET_LABELS:
+                        if cc not in inv_adv.valid_nocs:
+                            continue
+                        cls = ["sp-preset-btn", "sp-preset-active"] if cc == init_inv_noc else ["sp-preset-btn"]
+                        inv_preset_btns[cc] = gr.Button(lbl, size="sm", elem_classes=cls, scale=0, min_width=40)
+                with gr.Row(elem_classes=["sp-custom-noc-row"]):
+                    gr.HTML('<span class="sp-inline-lbl">Or search all 206 countries:</span>')
+                    inv_custom_noc = gr.Dropdown(choices=all_noc_choices, value=init_inv_noc, show_label=False, container=False, filterable=True, elem_classes=["sp-noc-dd"])
+
+                gr.HTML('<div class="sp-step-label" style="margin-top:10px;">Step 2 &mdash; Pick Funding Package</div>')
+                inv_budget = gr.Radio(
+                    show_label=False,
+                    container=False,
+                    choices=["+2 Athletes & +1 Coach", "+3 Athletes & +1 Coach", "+6 Athletes & +2 Coaches", "+8 Athletes & +2 Teams"],
+                    value="+3 Athletes & +1 Coach",
+                    elem_classes=["sp-scenario-radio"],
+                )
+                gr.HTML('<div class="sp-step-label" style="margin-top:8px;">Step 3 &mdash; Sports Scope</div>')
+                inv_scope = gr.Radio(
+                    show_label=False,
+                    container=False,
+                    choices=[("All 45 Sports", "all"), ("Active Only", "existing"), ("New Entry", "new_entry")],
+                    value="all",
+                    elem_classes=["sp-scenario-radio"],
+                )
+
+            inv_results_html = gr.HTML(value=render_inv_result_cards_html(init_inv_rec))
+            inv_takeaway_html = gr.HTML(value=render_inv_takeaway_html(init_inv_rec))
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="card-title-block"><div class="card-title">Top 8 Sports by Medal-Chance Lift</div><div class="card-subtitle">Current 2024 odds vs. funded scenario</div></div>')
+                inv_plot = gr.Plot(value=inv_adv.plot_investment_roi(init_inv_rec, height=300), show_label=False, container=False, elem_classes=["plot-secondary"])
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="card-title-block"><div class="card-title">Top 10 Ranked Investment Priorities</div><div class="card-subtitle">Sorted by estimated medal-chance boost</div></div>')
+                inv_table_html = gr.HTML(value=render_inv_table_html(init_inv_rec))
+
+        # ---- TOOL 6: PEAK AGE & CAREER (TASK 8 / #9) ----
+        init_cp = car_fc.presets[0]
+        init_cp_res = car_fc.forecast_career(
+            init_cp["sport"], init_cp["age"], init_cp["gender"], init_cp["country_code"],
+            init_cp["num_events"], init_cp["is_team_athlete"], init_cp["has_coach"],
+        )
+        with gr.Column(visible=False) as tool_car_col:
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="sp-step-label">Step 1 &mdash; Pick an Athlete Example</div>')
+                with gr.Row(elem_classes=["sp-preset-row"]):
+                    car_preset_btns: dict[str, gr.Button] = {}
+                    for idx, cp in enumerate(car_fc.presets):
+                        cls = ["sp-preset-btn", "sp-preset-active"] if idx == 0 else ["sp-preset-btn"]
+                        car_preset_btns[cp["key"]] = gr.Button(cp["label"], size="sm", elem_classes=cls, scale=0, min_width=40)
+
+                gr.HTML('<div class="sp-step-label" style="margin-top:10px;">Step 2 &mdash; Or Customize Sport &amp; Age</div>')
+                with gr.Row(elem_classes=["sp-form-grid-3"]):
+                    car_sport = gr.Dropdown(label="Sport", choices=car_fc.valid_sports, value=init_cp["sport"], filterable=True)
+                    car_age = gr.Slider(label="Current Age (yrs)", minimum=14, maximum=52, step=0.5, value=float(init_cp["age"]))
+                    car_country = gr.Dropdown(label="Country (NOC)", choices=all_noc_choices, value=init_cp["country_code"], filterable=True)
+                with gr.Row(elem_classes=["sp-form-grid-2"]):
+                    car_gender = gr.Radio(label="Gender", choices=car_fc.valid_genders, value=init_cp["gender"])
+                    car_events = gr.Slider(label="Events Entered", minimum=1, maximum=8, step=1, value=int(init_cp["num_events"]))
+
+            car_results_html = gr.HTML(value=render_career_result_cards_html(init_cp["name"], init_cp_res))
+            car_takeaway_html = gr.HTML(value=render_career_takeaway_html(init_cp["name"], init_cp_res))
+            with gr.Column(elem_classes=["viz-card"]):
+                gr.HTML('<div class="card-title-block"><div class="card-title">8-Year Career Curve (Paris 2024 &rarr; LA 2028 &rarr; Brisbane 2032)</div><div class="card-subtitle">Gold shaded area marks the typical medallist prime age window (middle 50%)</div></div>')
+                car_plot = gr.Plot(value=car_fc.plot_career_trajectory(init_cp_res, height=275), show_label=False, container=False, elem_classes=["plot-compact"])
+
     # ==================== VIEW 2: ANALYST LAB (ADVANCED) ====================
     with gr.Column(visible=False, elem_classes=["light-form"]) as analyst_view:
         default_code = LEGEND_PRESETS[0]["code"]
@@ -1122,7 +1426,7 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
 
                 with gr.Column(elem_classes=["viz-card"]):
                     gr.HTML('<div class="card-title">Technical Model Diagnostics (OOF Calibration, Conformal Residuals &amp; W&amp;B Tags)</div>')
-                    gr.HTML(value=_render_tech_diagnostics_html(forecaster, adv_pred.metadata, match_pred.metadata))
+                    gr.HTML(value=_render_tech_diagnostics_html(forecaster, adv_pred.metadata, match_pred.metadata, nlp_clf.metadata, inv_adv.metadata, car_fc.metadata))
 
     # ---------- Callbacks: Mode & Tool Switchers ----------
     mode_radio.change(
@@ -1137,11 +1441,95 @@ def build_ml_predictor_tab(athletes_df: pd.DataFrame) -> dict[str, Any]:
             gr.update(visible=(t == "Country Medals")),
             gr.update(visible=(t == "Road to Final")),
             gr.update(visible=(t == "Match Winner (A vs B)")),
+            gr.update(visible=(t == "Bio → Sport Fit")),
+            gr.update(visible=(t == "Best Sport to Fund")),
+            gr.update(visible=(t == "Peak Age & Career")),
         ),
         inputs=[sp_tool_radio],
-        outputs=[tool_medals_col, tool_adv_col, tool_match_col],
+        outputs=[tool_medals_col, tool_adv_col, tool_match_col, tool_nlp_col, tool_inv_col, tool_car_col],
         show_progress="hidden",
     )
+
+    # ---------- Callbacks: Bio -> Sport Fit (Task 6 / #6) ----------
+    nlp_preset_map = {p["key"]: p for p in nlp_clf.presets}
+
+    def _run_nlp(bio, age, ht, gen, tm, cont, active_key=""):
+        res = nlp_clf.predict_sport(bio, float(age), None if float(ht or 0) <= 0 else float(ht), gen, bool(tm), 2, cont)
+        get_monitor().log_prediction(
+            task="nlp_sport",
+            profile_summary=f"Bio->{res['top_sport']} ({res['top_pct']:.0f}%)",
+            prediction_value=res["top_sports"][0]["prob"],
+            conformal_label=res["confidence_label"],
+            latency_ms=res["latency_ms"],
+        )
+        b_upd = [gr.update(elem_classes=["sp-preset-btn", "sp-preset-active"] if pk == active_key else ["sp-preset-btn"]) for pk in nlp_preset_btns]
+        return render_nlp_result_cards_html(res), render_nlp_takeaway_html(res), nlp_clf.plot_top5_sports(res, height=255), *b_upd
+
+    nlp_outs = [nlp_results_html, nlp_takeaway_html, nlp_plot, *nlp_preset_btns.values()]
+    for pk, btn in nlp_preset_btns.items():
+        def _apply_np(key=pk):
+            p = nlp_preset_map[key]
+            r = _run_nlp(p["bio_text"], p["age"], p["height_cm"], p["gender"], p["is_team_athlete"], p["continent"], active_key=key)
+            return p["bio_text"], float(p["age"]), float(p["height_cm"]), p["gender"], bool(p["is_team_athlete"]), p["continent"], *r
+        btn.click(fn=_apply_np, inputs=[], outputs=[nlp_bio_box, nlp_age, nlp_height, nlp_gender, nlp_team, nlp_continent, *nlp_outs], show_progress="hidden")
+    nlp_run_btn.click(fn=_run_nlp, inputs=[nlp_bio_box, nlp_age, nlp_height, nlp_gender, nlp_team, nlp_continent], outputs=nlp_outs, show_progress="hidden")
+
+    # ---------- Callbacks: Best Sport to Fund (Task 7 / #7) ----------
+    def _parse_budget(lbl: str) -> tuple[int, int, int]:
+        if "+2 Athletes" in lbl:
+            return 2, 1, 0
+        if "+6 Athletes" in lbl:
+            return 6, 2, 0
+        if "+8 Athletes" in lbl:
+            return 8, 1, 2
+        return 3, 1, 0
+
+    def _run_inv(cc: str, budget_lbl: str, scope: str):
+        na, nc, nt = _parse_budget(budget_lbl)
+        rec = inv_adv.recommend_sports(cc, add_athletes=na, add_coaches=nc, add_teams=nt, scope=scope, top_k=10)
+        get_monitor().log_prediction(
+            task="investment",
+            profile_summary=f"ROI {cc}->{rec['top_sport']} ({rec.get('top_uplift_pp', 0):+.1f} pts)",
+            prediction_value=float(rec.get("top_funded_pct", 0.0)) / 100.0,
+            conformal_label=scope,
+            latency_ms=rec["latency_ms"],
+        )
+        b_upd = [gr.update(elem_classes=["sp-preset-btn", "sp-preset-active"] if bcc == cc else ["sp-preset-btn"]) for bcc in inv_preset_btns]
+        return cc, cc, render_inv_result_cards_html(rec), render_inv_takeaway_html(rec), inv_adv.plot_investment_roi(rec, height=295), render_inv_table_html(rec), *b_upd
+
+    inv_outs = [inv_noc_state, inv_custom_noc, inv_results_html, inv_takeaway_html, inv_plot, inv_table_html, *inv_preset_btns.values()]
+    for bcc, btn in inv_preset_btns.items():
+        btn.click(fn=lambda b, s, code=bcc: _run_inv(code, b, s), inputs=[inv_budget, inv_scope], outputs=inv_outs, show_progress="hidden")
+    inv_custom_noc.change(fn=lambda code, b, s: _run_inv(code, b, s) if code in inv_adv.valid_nocs else [gr.skip()] * len(inv_outs), inputs=[inv_custom_noc, inv_budget, inv_scope], outputs=inv_outs, show_progress="hidden")
+    inv_budget.change(fn=lambda b, s, code: _run_inv(code, b, s), inputs=[inv_budget, inv_scope, inv_noc_state], outputs=inv_outs, show_progress="hidden")
+    inv_scope.change(fn=lambda s, b, code: _run_inv(code, b, s), inputs=[inv_scope, inv_budget, inv_noc_state], outputs=inv_outs, show_progress="hidden")
+
+    # ---------- Callbacks: Peak Age & Career (Task 8 / #9) ----------
+    car_preset_map = {p["key"]: p for p in car_fc.presets}
+
+    def _run_car(name_lbl, sp, age, gen, cc, ev, active_key=""):
+        res = car_fc.forecast_career(sp, float(age), gen, cc, int(ev))
+        get_monitor().log_prediction(
+            task="career_age",
+            profile_summary=f"Career {sp} ({float(age):.0f}y -> {res['best_games']})",
+            prediction_value=float(res["prob_now"]) / 100.0,
+            conformal_label=res["career_phase"],
+            latency_ms=res["latency_ms"],
+        )
+        b_upd = [gr.update(elem_classes=["sp-preset-btn", "sp-preset-active"] if pk == active_key else ["sp-preset-btn"]) for pk in car_preset_btns]
+        return render_career_result_cards_html(name_lbl, res), render_career_takeaway_html(name_lbl, res), car_fc.plot_career_trajectory(res, height=275), *b_upd
+
+    car_outs = [car_results_html, car_takeaway_html, car_plot, *car_preset_btns.values()]
+    for pk, btn in car_preset_btns.items():
+        def _apply_cp(key=pk):
+            p = car_preset_map[key]
+            r = _run_car(p["name"], p["sport"], p["age"], p["gender"], p["country_code"], p["num_events"], active_key=key)
+            return p["sport"], float(p["age"]), p["country_code"], p["gender"], int(p["num_events"]), *r
+        btn.click(fn=_apply_cp, inputs=[], outputs=[car_sport, car_age, car_country, car_gender, car_events, *car_outs], show_progress="hidden")
+    for comp in (car_sport, car_country, car_gender):
+        comp.change(fn=lambda sp, a, cc, g, ev: _run_car(f"{match_pred.get_country_label(cc)} Athlete", sp, a, g, cc, ev, active_key=""), inputs=[car_sport, car_age, car_country, car_gender, car_events], outputs=car_outs, show_progress="hidden")
+    for sl in (car_age, car_events):
+        sl.release(fn=lambda sp, a, cc, g, ev: _run_car(f"{match_pred.get_country_label(cc)} Athlete", sp, a, g, cc, ev, active_key=""), inputs=[car_sport, car_age, car_country, car_gender, car_events], outputs=car_outs, show_progress="hidden")
 
     # ---------- Callbacks: Road to Final (Task 4) ----------
     adv_preset_map = {p["key"]: p for p in adv_pred.presets}

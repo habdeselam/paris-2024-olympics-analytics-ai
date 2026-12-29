@@ -235,6 +235,33 @@ class TestUIRegressionsAndQuality(unittest.TestCase):
         self.assertIn("of 206", cards)
         self.assertIn("Expected Medals", cards)
 
+    def test_new_tools_6_7_8_cards_free_of_ml_jargon(self):
+        from src.ml.career_age import PeakAgeCareerForecaster
+        from src.ml.investment import SportInvestmentAdvisor
+        from src.ml.sport_nlp import BioSportClassifier
+        from src.ui.tabs.predictor import (
+            render_career_result_cards_html,
+            render_career_takeaway_html,
+            render_inv_result_cards_html,
+            render_inv_takeaway_html,
+            render_nlp_result_cards_html,
+            render_nlp_takeaway_html,
+        )
+
+        nlp = BioSportClassifier.from_local()
+        nr = nlp.predict_sport(nlp.presets[0]["bio_text"])
+        inv = SportInvestmentAdvisor.from_local()
+        ir = inv.recommend_sports("ALG", add_athletes=3, add_coaches=1)
+        car = PeakAgeCareerForecaster.from_local()
+        cr = car.forecast_career("Swimming", 22.0, "Male", "FRA", 6)
+        combined = (
+            render_nlp_result_cards_html(nr) + render_nlp_takeaway_html(nr)
+            + render_inv_result_cards_html(ir) + render_inv_takeaway_html(ir)
+            + render_career_result_cards_html("Léon Marchand", cr) + render_career_takeaway_html("Léon Marchand", cr)
+        )
+        for banned in ("TF-IDF", "Brier", "ECE", "PR-AUC", "ROC-AUC", "OOF", "Conformal", "log-odds", "Pinball"):
+            self.assertNotIn(banned, combined)
+
 
 class TestTask4RoadToFinal(unittest.TestCase):
     def test_zero_leakage_contract(self):
