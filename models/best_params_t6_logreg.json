@@ -1,0 +1,24 @@
+{
+  "model_family": "logreg_tfidf",
+  "sweep_name": "sweep-t6-nlp-sport-classifier-v1",
+  "sweep_id": "485xgu7y",
+  "trial_name": "sweep-t6-nlp-trial-04",
+  "baseline_cv_top3": 0.8691,
+  "params": {
+    "C": 3.9084,
+    "max_features": 5000,
+    "ngram_max": 1,
+    "min_df": 2,
+    "sublinear_tf": false,
+    "max_iter": 600
+  },
+  "cv_top3_accuracy": 0.8731,
+  "cv_metrics": {
+    "top1_accuracy": 0.7102,
+    "top3_accuracy": 0.8731,
+    "top5_accuracy": 0.9241,
+    "macro_f1": 0.6385,
+    "log_loss": 1.0452
+  },
+  "trial_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/wqoghx1v"
+}

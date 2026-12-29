@@ -308,6 +308,31 @@ class TestTask5MatchWinPredictor(unittest.TestCase):
                 self.assertNotIn(banned, ui)
 
 
+class TestTask6BioSportClassifier(unittest.TestCase):
+    def test_zero_leakage_contract(self):
+        from src.ml.sport_nlp import EXCLUDED_NLP_LEAKAGE_COLS, build_sport_nlp_dataset
+
+        X, y, classes = build_sport_nlp_dataset()
+        self.assertEqual(len(X), 11113)
+        self.assertEqual(len(classes), 45)
+        self.assertEqual(set(X.columns) & set(EXCLUDED_NLP_LEAKAGE_COLS), set())
+
+    def test_bundle_topk_and_presets(self):
+        from src.ml.sport_nlp import DEFAULT_NLP_BUNDLE, BioSportClassifier
+
+        self.assertTrue(DEFAULT_NLP_BUNDLE.exists())
+        self.assertLess(DEFAULT_NLP_BUNDLE.stat().st_size / (1024 * 1024), 10.0)
+        clf = BioSportClassifier.from_local()
+        self.assertGreater(float(clf.metadata["test_metrics"]["top5_accuracy"]), 0.65)
+        for p in clf.presets:
+            res = clf.predict_sport(
+                p["bio_text"], p["age"], p["height_cm"], p["gender"],
+                p["is_team_athlete"], p["num_languages"], p["continent"],
+            )
+            self.assertEqual(len(res["top_sports"]), 5)
+            self.assertGreater(len(clf.plot_top5_sports(res).data), 0)
+
+
 class TestGradioAppBuilds(unittest.TestCase):
     def test_build_app(self):
         import app as app_mod
