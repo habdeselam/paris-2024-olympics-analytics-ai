@@ -333,6 +333,31 @@ class TestTask6BioSportClassifier(unittest.TestCase):
             self.assertGreater(len(clf.plot_top5_sports(res).data), 0)
 
 
+class TestTask7SportInvestmentAdvisor(unittest.TestCase):
+    def test_zero_leakage_contract(self):
+        from src.ml.investment import EXCLUDED_INV_LEAKAGE_COLS, build_investment_dataset
+
+        X, y, groups, meta, _ = build_investment_dataset()
+        self.assertGreater(len(X), 1800)
+        self.assertEqual(set(X.columns) & set(EXCLUDED_INV_LEAKAGE_COLS), set())
+        self.assertNotIn("country_code", X.columns)
+        self.assertGreater(float(y.mean()), 0.15)
+        self.assertLess(float(y.mean()), 0.40)
+
+    def test_bundle_recommendations_and_plot(self):
+        from src.ml.investment import DEFAULT_INVESTMENT_BUNDLE, SportInvestmentAdvisor
+
+        self.assertTrue(DEFAULT_INVESTMENT_BUNDLE.exists())
+        self.assertLess(DEFAULT_INVESTMENT_BUNDLE.stat().st_size / (1024 * 1024), 10.0)
+        adv = SportInvestmentAdvisor.from_local()
+        auc = float(adv.metadata["test_metrics"]["roc_auc"])
+        self.assertGreater(auc, 0.70)
+        self.assertLess(auc, 0.96)
+        rec = adv.recommend_sports("ALG", add_athletes=3, add_coaches=1, scope="all", top_k=8)
+        self.assertEqual(len(rec["recommendations"]), 8)
+        self.assertGreater(len(adv.plot_investment_roi(rec).data), 0)
+
+
 class TestGradioAppBuilds(unittest.TestCase):
     def test_build_app(self):
         import app as app_mod

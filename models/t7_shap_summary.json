@@ -1,0 +1,125 @@
+{
+  "shap_family": "catboost",
+  "top_features": [
+    {
+      "feature": "num__noc_sport_field_share",
+      "label": "NOC Sport Field Share",
+      "mean_abs_shap": 0.34346,
+      "mean_signed_shap": -0.05291
+    },
+    {
+      "feature": "num__noc_sport_athletes",
+      "label": "NOC Sport Athletes",
+      "mean_abs_shap": 0.33367,
+      "mean_signed_shap": -0.01791
+    },
+    {
+      "feature": "num__log_noc_sport_athletes",
+      "label": "Log NOC Sport Athletes",
+      "mean_abs_shap": 0.33199,
+      "mean_signed_shap": -0.02745
+    },
+    {
+      "feature": "num__sport_num_events",
+      "label": "Sport Num Events",
+      "mean_abs_shap": 0.23792,
+      "mean_signed_shap": 0.02376
+    },
+    {
+      "feature": "num__noc_sport_has_coach_pct",
+      "label": "NOC Sport Has Coach %",
+      "mean_abs_shap": 0.22908,
+      "mean_signed_shap": 0.01471
+    },
+    {
+      "feature": "num__sport_team_athlete_share",
+      "label": "Sport Team Athlete Share",
+      "mean_abs_shap": 0.15352,
+      "mean_signed_shap": 0.00794
+    },
+    {
+      "feature": "num__sport_athletes_per_event",
+      "label": "Sport Athletes Per Event",
+      "mean_abs_shap": 0.13135,
+      "mean_signed_shap": 0.0086
+    },
+    {
+      "feature": "hi__discipline_name",
+      "label": "Discipline Name",
+      "mean_abs_shap": 0.10891,
+      "mean_signed_shap": 0.00969
+    },
+    {
+      "feature": "num__log_noc_delegation_size",
+      "label": "Log NOC Delegation Size",
+      "mean_abs_shap": 0.10069,
+      "mean_signed_shap": -0.03215
+    },
+    {
+      "feature": "num__noc_tech_officials_count",
+      "label": "NOC Tech Officials Count",
+      "mean_abs_shap": 0.09874,
+      "mean_signed_shap": -0.01789
+    },
+    {
+      "feature": "num__noc_sport_specialization",
+      "label": "NOC Sport Specialization",
+      "mean_abs_shap": 0.08671,
+      "mean_signed_shap": 0.00674
+    },
+    {
+      "feature": "num__noc_sport_teams",
+      "label": "NOC Sport Teams",
+      "mean_abs_shap": 0.07417,
+      "mean_signed_shap": -0.00773
+    },
+    {
+      "feature": "num__noc_sport_has_official",
+      "label": "NOC Sport Has Official",
+      "mean_abs_shap": 0.06776,
+      "mean_signed_shap": -0.01358
+    },
+    {
+      "feature": "num__noc_sport_female_pct",
+      "label": "NOC Sport Female %",
+      "mean_abs_shap": 0.06596,
+      "mean_signed_shap": 0.00552
+    },
+    {
+      "feature": "num__noc_total_teams",
+      "label": "NOC Total Teams",
+      "mean_abs_shap": 0.05795,
+      "mean_signed_shap": -0.00943
+    },
+    {
+      "feature": "num__noc_delegation_size",
+      "label": "NOC Delegation Size",
+      "mean_abs_shap": 0.05738,
+      "mean_signed_shap": -0.0062
+    },
+    {
+      "feature": "num__noc_total_coaches",
+      "label": "NOC Total Coaches",
+      "mean_abs_shap": 0.0541,
+      "mean_signed_shap": -0.00958
+    },
+    {
+      "feature": "low__continent_Europe",
+      "label": "Region: Europe",
+      "mean_abs_shap": 0.05332,
+      "mean_signed_shap": -0.00607
+    },
+    {
+      "feature": "num__noc_sport_avg_age",
+      "label": "NOC Sport Avg Age",
+      "mean_abs_shap": 0.04598,
+      "mean_signed_shap": -0.00103
+    },
+    {
+      "feature": "num__noc_num_sports",
+      "label": "NOC Num Sports",
+      "mean_abs_shap": 0.04347,
+      "mean_signed_shap": -0.00346
+    }
+  ]
+}

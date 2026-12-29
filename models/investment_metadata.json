@@ -1,0 +1,90 @@
+{
+  "chosen_model": "blend(catboost+lgbm)",
+  "members": {
+    "catboost": 0.6,
+    "lgbm": 0.4
+  },
+  "tuned_families": [
+    "catboost"
+  ],
+  "calibration_method": "platt_sigmoid",
+  "cv_strategy": "StratifiedGroupKFold(5-fold grouped by country_code; outer fold 0 unseen countries)",
+  "n_rows": 2056,
+  "n_train_val": 1652,
+  "n_test": 404,
+  "n_nocs": 206,
+  "n_sports": 45,
+  "positive_rate": 0.2383,
+  "cv_metrics_oof": {
+    "pr_auc": 0.6825,
+    "roc_auc": 0.8726,
+    "brier_score": 0.1182,
+    "log_loss": 0.3669,
+    "ece": 0.0111,
+    "f1": 0.5822,
+    "accuracy": 0.8263,
+    "base_rate": 0.2385
+  },
+  "test_metrics": {
+    "pr_auc": 0.7136,
+    "roc_auc": 0.9002,
+    "brier_score": 0.1067,
+    "log_loss": 0.3324,
+    "ece": 0.0459,
+    "f1": 0.6437,
+    "accuracy": 0.8465,
+    "base_rate": 0.2376
+  },
+  "benchmark_rows": [
+    {
+      "model_family": "catboost",
+      "pr_auc": 0.6791,
+      "roc_auc": 0.8707,
+      "brier_score": 0.119,
+      "log_loss": 0.3695,
+      "ece": 0.0176,
+      "f1": 0.5607,
+      "accuracy": 0.8226,
+      "base_rate": 0.2385
+    },
+    {
+      "model_family": "lgbm",
+      "pr_auc": 0.6779,
+      "roc_auc": 0.8713,
+      "brier_score": 0.119,
+      "log_loss": 0.3688,
+      "ece": 0.0223,
+      "f1": 0.6039,
+      "accuracy": 0.8293,
+      "base_rate": 0.2385
+    },
+    {
+      "model_family": "logreg",
+      "pr_auc": 0.6678,
+      "roc_auc": 0.8648,
+      "brier_score": 0.1216,
+      "log_loss": 0.3787,
+      "ece": 0.0252,
+      "f1": 0.5869,
+      "accuracy": 0.8245,
+      "base_rate": 0.2385
+    },
+    {
+      "model_family": "rf",
+      "pr_auc": 0.6557,
+      "roc_auc": 0.866,
+      "brier_score": 0.1216,
+      "log_loss": 0.3761,
+      "ece": 0.0202,
+      "f1": 0.5457,
+      "accuracy": 0.8196,
+      "base_rate": 0.2385
+    }
+  ],
+  "sweep_ids": {
+    "catboost": "701lavay"
+  },
+  "wandb_promotion_run_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/opabbha8",
+  "wandb_model_artifact": "sport-investment-advisor:v0 (aliases: production, latest, v1-tuned)",
+  "wandb_registry_path": "wandb-registry-model/sport-investment-advisor"
+}
