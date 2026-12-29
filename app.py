@@ -39,13 +39,17 @@ from src.ui.tabs import (
     render_overview_outputs,
     render_schedule_outputs,
     render_sports_outputs,
+    update_ath_bio_occ,
     update_ath_dist,
     update_ath_driver,
     update_ath_parity,
+    update_ath_peak_age,
     update_geo_compare,
     update_geo_hier,
     update_geo_map,
+    update_geo_noc_sport,
     update_geo_roi,
+    update_geo_sport_roi,
     update_ov_donut,
     update_ov_top_bar,
     update_ov_top_right,
@@ -53,7 +57,9 @@ from src.ui.tabs import (
     update_sch_heat,
     update_sch_map,
     update_sch_ops,
+    update_sp_adv,
     update_sp_dom,
+    update_sp_h2h,
     update_sp_irm,
     update_sp_results,
     update_sp_team,
@@ -64,10 +70,10 @@ from src.ui.theme import CUSTOM_CSS, build_gradio_theme
 def _reset_and_refresh() -> tuple:
     default_slicers = ([], [], [], [], [], list(ALL_MEDAL_TYPES))
     default_ov_toggles = ("olympic", "daily", "tier")
-    default_geo_toggles = ("medals", "log", "roi_rank", "continents")
+    default_geo_toggles = ("medals", "log", "roi_rank", "continents", "win_rate", "medals")
     default_search = ""
-    default_ath_toggles = ("age_box", "roles", "lift")
-    default_sp_toggles = ("open", "rosters", "by_sport", "finals")
+    default_ath_toggles = ("age_box", "roles", "lift", "extremes", "occupations")
+    default_sp_toggles = ("open", "rosters", "by_round", "by_noc", "by_sport", "finals")
     default_sch_toggles = ("paris", "spans", "all", "venues")
 
     filtered = get_filtered_datasets(*DEFAULT_FILTER_KEY)
@@ -192,15 +198,15 @@ def build_app() -> gr.Blocks:
             filters["medal_types"],
         ]
         overview_toggles = [overview["sort_by"], overview["top_right_mode"], overview["donut_mode"]]
-        geography_toggles = [geography["map_metric"], geography["roi_scale"], geography["hier_mode"], geography["compare_mode"]]
-        athletes_toggles = [athletes["dist_mode"], athletes["parity_mode"], athletes["driver_mode"]]
-        sports_toggles = [sports["dom_mode"], sports["team_mode"], sports["irm_mode"], sports["stage_filter"]]
+        geography_toggles = [geography["map_metric"], geography["roi_scale"], geography["hier_mode"], geography["compare_mode"], geography["sport_roi_mode"], geography["noc_sport_mode"]]
+        athletes_toggles = [athletes["dist_mode"], athletes["parity_mode"], athletes["driver_mode"], athletes["peak_age_mode"], athletes["bio_occ_mode"]]
+        sports_toggles = [sports["dom_mode"], sports["team_mode"], sports["adv_mode"], sports["h2h_mode"], sports["irm_mode"], sports["stage_filter"]]
         schedule_toggles = [schedule["venue_region"], schedule["gantt_mode"], schedule["heat_mode"], schedule["ops_mode"]]
 
         overview_outputs = [overview["kpi_html"], overview["top_bar_plot"], overview["top_right_plot"], overview["donut_plot"], overview["stars_html"]]
-        geography_outputs = [geography["kpi_html"], geography["map_plot"], geography["roi_plot"], geography["hier_plot"], geography["compare_plot"], geography["matrix_html"]]
-        athletes_outputs = [athletes["kpi_html"], athletes["athlete_picker"], athletes["compare_picker"], athletes["profile_html"], athletes["dist_plot"], athletes["parity_plot"], athletes["driver_plot"]]
-        sports_outputs = [sports["kpi_html"], sports["dom_plot"], sports["team_plot"], sports["irm_plot"], sports["results_html"]]
+        geography_outputs = [geography["kpi_html"], geography["map_plot"], geography["roi_plot"], geography["hier_plot"], geography["compare_plot"], geography["sport_roi_plot"], geography["noc_sport_plot"], geography["matrix_html"]]
+        athletes_outputs = [athletes["kpi_html"], athletes["athlete_picker"], athletes["compare_picker"], athletes["profile_html"], athletes["dist_plot"], athletes["parity_plot"], athletes["driver_plot"], athletes["peak_age_plot"], athletes["bio_occ_plot"]]
+        sports_outputs = [sports["kpi_html"], sports["dom_plot"], sports["team_plot"], sports["adv_plot"], sports["h2h_plot"], sports["irm_plot"], sports["results_html"]]
         schedule_outputs = [schedule["kpi_html"], schedule["map_plot"], schedule["gantt_plot"], schedule["heat_plot"], schedule["ops_plot"], schedule["venues_html"]]
 
         all_tab_outputs = [
@@ -260,6 +266,8 @@ def build_app() -> gr.Blocks:
         geography["roi_scale"].change(fn=update_geo_roi, inputs=[*global_slicers, geography["roi_scale"]], outputs=[geography["roi_plot"]], show_progress="hidden")
         geography["hier_mode"].change(fn=update_geo_hier, inputs=[*global_slicers, geography["hier_mode"]], outputs=[geography["hier_plot"]], show_progress="hidden")
         geography["compare_mode"].change(fn=update_geo_compare, inputs=[*global_slicers, geography["compare_mode"]], outputs=[geography["compare_plot"]], show_progress="hidden")
+        geography["sport_roi_mode"].change(fn=update_geo_sport_roi, inputs=[*global_slicers, geography["sport_roi_mode"]], outputs=[geography["sport_roi_plot"]], show_progress="hidden")
+        geography["noc_sport_mode"].change(fn=update_geo_noc_sport, inputs=[*global_slicers, geography["noc_sport_mode"]], outputs=[geography["noc_sport_plot"]], show_progress="hidden")
 
         athletes["search_query"].change(
             fn=build_athletes_search_update,
@@ -282,9 +290,13 @@ def build_app() -> gr.Blocks:
         athletes["dist_mode"].change(fn=update_ath_dist, inputs=[*global_slicers, athletes["dist_mode"]], outputs=[athletes["dist_plot"]], show_progress="hidden")
         athletes["parity_mode"].change(fn=update_ath_parity, inputs=[*global_slicers, athletes["parity_mode"]], outputs=[athletes["parity_plot"]], show_progress="hidden")
         athletes["driver_mode"].change(fn=update_ath_driver, inputs=[*global_slicers, athletes["driver_mode"]], outputs=[athletes["driver_plot"]], show_progress="hidden")
+        athletes["peak_age_mode"].change(fn=update_ath_peak_age, inputs=[*global_slicers, athletes["peak_age_mode"]], outputs=[athletes["peak_age_plot"]], show_progress="hidden")
+        athletes["bio_occ_mode"].change(fn=update_ath_bio_occ, inputs=[*global_slicers, athletes["bio_occ_mode"]], outputs=[athletes["bio_occ_plot"]], show_progress="hidden")
 
         sports["dom_mode"].change(fn=update_sp_dom, inputs=[*global_slicers, sports["dom_mode"]], outputs=[sports["dom_plot"]], show_progress="hidden")
         sports["team_mode"].change(fn=update_sp_team, inputs=[*global_slicers, sports["team_mode"]], outputs=[sports["team_plot"]], show_progress="hidden")
+        sports["adv_mode"].change(fn=update_sp_adv, inputs=[*global_slicers, sports["adv_mode"]], outputs=[sports["adv_plot"]], show_progress="hidden")
+        sports["h2h_mode"].change(fn=update_sp_h2h, inputs=[*global_slicers, sports["h2h_mode"]], outputs=[sports["h2h_plot"]], show_progress="hidden")
         sports["irm_mode"].change(fn=update_sp_irm, inputs=[*global_slicers, sports["irm_mode"]], outputs=[sports["irm_plot"]], show_progress="hidden")
         sports["stage_filter"].change(fn=update_sp_results, inputs=[*global_slicers, sports["stage_filter"]], outputs=[sports["results_html"]], show_progress="hidden")
 

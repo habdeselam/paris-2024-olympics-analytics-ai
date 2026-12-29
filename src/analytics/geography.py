@@ -915,6 +915,387 @@ def plot_continental_or_compare_or_migration(
     return fig
 
 
+def _short_sport_geo(name: str, max_len: int = 18) -> str:
+    s = (
+        str(name)
+        .replace("Artistic Gymnastics", "Art. Gymn.")
+        .replace("Rhythmic Gymnastics", "Rhy. Gymn.")
+        .replace("Trampoline Gymnastics", "Trampoline")
+        .replace("Artistic Swimming", "Art. Swim.")
+        .replace("Marathon Swimming", "Mar. Swim.")
+        .replace("Cycling Mountain Bike", "MTB Cycling")
+        .replace("Cycling BMX Racing", "BMX Racing")
+        .replace("Cycling BMX Freestyle", "BMX Free.")
+        .replace("Cycling Track", "Track Cycling")
+        .replace("Cycling Road", "Road Cycling")
+        .replace("Modern Pentathlon", "Mod. Pent.")
+        .replace("Beach Volleyball", "Beach Volley.")
+        .replace("Table Tennis", "Table Tennis")
+    )
+    return s if len(s) <= max_len else s[: max_len - 1].rstrip() + "…"
+
+
+def _build_noc_sport_df(filtered: dict[str, Any]) -> pd.DataFrame:
+    """Build (country_code, discipline) table of unique athletes sent & official medals won."""
+    ath = filtered["athletes"]
+    med = filtered["medals"]
+    cols = ["country_code", "discipline", "athletes", "medals"]
+    if ath.empty and med.empty:
+        return pd.DataFrame(columns=cols)
+
+    ath_counts = pd.DataFrame(columns=["country_code", "discipline", "athletes"])
+    if not ath.empty:
+        work = ath[["code", "country_code", "disciplines", "primary_discipline"]].copy()
+        work["country_code"] = work["country_code"].astype(str)
+        work["code"] = work["code"].astype(str)
+        raw_disc = work["disciplines"].where(
+            work["disciplines"].notna() & (work["disciplines"].astype(str).str.strip() != ""),
+            work["primary_discipline"],
+        )
+        work = work.assign(_d=raw_disc.fillna("").astype(str).str.split("|")).explode("_d")
+        work["_d"] = work["_d"].str.strip()
+        work = work[work["_d"] != ""].drop_duplicates(subset=["country_code", "_d", "code"])
+        if not work.empty:
+            ath_counts = (
+                work.groupby(["country_code", "_d"], as_index=False)
+                .size()
+                .rename(columns={"_d": "discipline", "size": "athletes"})
+            )
+
+    med_counts = pd.DataFrame(columns=["country_code", "discipline", "medals"])
+    if not med.empty:
+        mw = med[["country_code", "discipline"]].dropna().copy()
+        mw["country_code"] = mw["country_code"].astype(str)
+        mw["discipline"] = mw["discipline"].astype(str).str.strip()
+        mw = mw[mw["discipline"] != ""]
+        if not mw.empty:
+            med_counts = (
+                mw.groupby(["country_code", "discipline"], as_index=False)
+                .size()
+                .rename(columns={"size": "medals"})
+            )
+
+    if ath_counts.empty and med_counts.empty:
+        return pd.DataFrame(columns=cols)
+
+    merged = ath_counts.merge(med_counts, on=["country_code", "discipline"], how="outer")
+    merged["athletes"] = merged["athletes"].fillna(0).astype(int)
+    merged["medals"] = merged["medals"].fillna(0).astype(int)
+    return merged
+
+
+def plot_sport_investment_roi(
+    filtered: dict[str, Any],
+    mode: str = "win_rate",
+    height: int | None = 350,
+) -> go.Figure:
+    """Sport-level delegation medal conversion rate & open gems (setup for Best Sport to Fund)."""
+    mode = "open_gems" if mode == "open_gems" else "win_rate"
+    ns = _build_noc_sport_df(filtered)
+    if ns.empty:
+        return _empty_figure("Sport Medal Conversion ROI", height=height)
+
+    n_active_nocs = int(ns["country_code"].nunique())
+    # Single / small delegation guard: show actual footprint & yield instead of binary 0%/100%
+    if n_active_nocs <= 3:
+        agg = (
+            ns.groupby("discipline", as_index=False)
+            .agg(athletes=("athletes", "sum"), medals=("medals", "sum"))
+            .sort_values(["medals", "athletes", "discipline"], ascending=[False, False, True])
+            .head(12)
+            .iloc[::-1]
+        )
+        if agg.empty:
+            return _empty_figure("Sport Medal Conversion ROI", height=height)
+        y_labels = [_short_sport_geo(s, 18) for s in agg["discipline"]]
+        colors = [PARIS_PALETTE["teal"] if int(m) > 0 else PARIS_PALETTE["silver"] for m in agg["medals"]]
+        text_labels = [f"{int(r.medals)}M · {int(r.athletes)} ath" for r in agg.itertuples(index=False)]
+        max_x = max(int(agg["athletes"].max()), 1)
+        customdata = list(
+            zip(
+                agg["discipline"].astype(str),
+                agg["medals"].astype(int),
+                agg["athletes"].astype(int),
+                (agg["medals"] / np.maximum(agg["athletes"], 1) * 100.0).round(1),
+            )
+        )
+        fig = go.Figure(
+            go.Bar(
+                y=y_labels,
+                x=agg["athletes"].astype(int),
+                orientation="h",
+                marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+                text=text_labels,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#0F172A"),
+                customdata=customdata,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Athletes sent: %{customdata[2]:,}<br>"
+                    "Official medals: %{customdata[1]:,}<br>"
+                    "Yield: %{customdata[3]:.1f} medals / 100 ath<extra></extra>"
+                ),
+            )
+        )
+        apply_editorial_layout(
+            fig,
+            height=height,
+            bargap=0.28,
+            margin=dict(l=8, r=86, t=18, b=32),
+            xaxis=dict(
+                title=dict(text="Athletes Sent (selected NOCs · teal = medalled)", font=dict(size=10.5, color="#64748B")),
+                range=[0, max_x * 1.38 + 1],
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+        )
+        return fig
+
+    agg = ns.groupby("discipline", as_index=False).agg(
+        n_nocs=("country_code", "nunique"),
+        medalling_nocs=("medals", lambda s: int((s > 0).sum())),
+        total_medals=("medals", "sum"),
+        total_athletes=("athletes", "sum"),
+    )
+    agg = agg[agg["total_athletes"] > 0].copy()
+    if agg.empty:
+        return _empty_figure("Sport Medal Conversion ROI", height=height)
+
+    agg["win_rate_pct"] = agg["medalling_nocs"] / np.maximum(agg["n_nocs"], 1) * 100.0
+    agg["avg_squad"] = agg["total_athletes"] / np.maximum(agg["n_nocs"], 1)
+    agg["medals_per_100"] = agg["total_medals"] / np.maximum(agg["total_athletes"], 1) * 100.0
+
+    pool = agg[agg["n_nocs"] >= 8]
+    if len(pool) < 6:
+        pool = agg[agg["n_nocs"] >= 3]
+    if pool.empty:
+        pool = agg
+
+    if mode == "open_gems":
+        gems = pool[pool["avg_squad"] <= 6.0]
+        if len(gems) < 6:
+            gems = pool
+        top = (
+            gems.sort_values(["medals_per_100", "total_medals", "discipline"], ascending=[False, False, True])
+            .head(12)
+            .iloc[::-1]
+        )
+        y_labels = [_short_sport_geo(s, 18) for s in top["discipline"]]
+        text_labels = [f"{r.medals_per_100:.1f}/100 · {r.avg_squad:.1f} ath" for r in top.itertuples(index=False)]
+        max_x = max(float(top["medals_per_100"].max()), 1.0)
+        customdata = list(
+            zip(
+                top["discipline"].astype(str),
+                top["medalling_nocs"].astype(int),
+                top["n_nocs"].astype(int),
+                top["total_medals"].astype(int),
+                top["avg_squad"].round(1),
+                top["win_rate_pct"].round(1),
+            )
+        )
+        fig = go.Figure(
+            go.Bar(
+                y=y_labels,
+                x=top["medals_per_100"].round(2),
+                orientation="h",
+                marker=dict(color=PARIS_PALETTE["teal"], line=dict(color="#FFFFFF", width=0.5)),
+                text=text_labels,
+                textposition="outside",
+                cliponaxis=False,
+                textfont=dict(size=9.5, color="#0F172A"),
+                customdata=customdata,
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "Medals / 100 athletes: %{x:.1f}<br>"
+                    "Avg squad / NOC: %{customdata[4]:.1f} athletes<br>"
+                    "Country win rate: %{customdata[5]:.1f}% (%{customdata[1]}/%{customdata[2]} NOCs)<br>"
+                    "Total medals: %{customdata[3]:,}<extra></extra>"
+                ),
+            )
+        )
+        apply_editorial_layout(
+            fig,
+            height=height,
+            bargap=0.28,
+            margin=dict(l=8, r=104, t=18, b=32),
+            xaxis=dict(
+                title=dict(text="Official Medals per 100 Athletes (small-squad accessible sports)", font=dict(size=10.5, color="#64748B")),
+                range=[0, max_x * 1.38 + 0.5],
+                gridcolor="#EDF2F7",
+                zeroline=False,
+                tickfont=dict(size=10, color="#64748B"),
+            ),
+            yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+        )
+        return fig
+
+    # Default: win_rate
+    top = (
+        pool.sort_values(["win_rate_pct", "total_medals", "discipline"], ascending=[False, False, True])
+        .head(12)
+        .iloc[::-1]
+    )
+    y_labels = [_short_sport_geo(s, 18) for s in top["discipline"]]
+    colors = [
+        PARIS_PALETTE["gold"] if w >= 35.0 else (PARIS_PALETTE["teal"] if w >= 20.0 else "#334155")
+        for w in top["win_rate_pct"]
+    ]
+    text_labels = [f"{r.win_rate_pct:.0f}% ({int(r.medalling_nocs)}/{int(r.n_nocs)})" for r in top.itertuples(index=False)]
+    max_x = max(float(top["win_rate_pct"].max()), 20.0)
+    customdata = list(
+        zip(
+            top["discipline"].astype(str),
+            top["medalling_nocs"].astype(int),
+            top["n_nocs"].astype(int),
+            top["total_medals"].astype(int),
+            top["avg_squad"].round(1),
+            top["medals_per_100"].round(1),
+        )
+    )
+    fig = go.Figure(
+        go.Bar(
+            y=y_labels,
+            x=top["win_rate_pct"].round(1),
+            orientation="h",
+            marker=dict(color=colors, line=dict(color="#FFFFFF", width=0.5)),
+            text=text_labels,
+            textposition="outside",
+            cliponaxis=False,
+            textfont=dict(size=9.5, color="#0F172A"),
+            customdata=customdata,
+            hovertemplate=(
+                "<b>%{customdata[0]}</b><br>"
+                "Entering NOCs winning ≥1 medal: %{x:.1f}% (%{customdata[1]}/%{customdata[2]})<br>"
+                "Total medals: %{customdata[3]:,} · Avg squad/NOC: %{customdata[4]:.1f}<br>"
+                "Yield: %{customdata[5]:.1f} medals / 100 ath<extra></extra>"
+            ),
+        )
+    )
+    apply_editorial_layout(
+        fig,
+        height=height,
+        bargap=0.28,
+        margin=dict(l=8, r=92, t=18, b=32),
+        xaxis=dict(
+            title=dict(text="Entering Countries Winning ≥1 Medal (%)", font=dict(size=10.5, color="#64748B")),
+            range=[0, min(115.0, max_x * 1.28 + 4.0)],
+            ticksuffix="%",
+            gridcolor="#EDF2F7",
+            zeroline=False,
+            tickfont=dict(size=10, color="#64748B"),
+        ),
+        yaxis=dict(showgrid=False, categoryorder="array", categoryarray=y_labels, tickfont=dict(size=10.5, color="#0F172A"), automargin=True),
+    )
+    return fig
+
+
+def plot_noc_sport_matrix(
+    filtered: dict[str, Any],
+    mode: str = "medals",
+    height: int | None = 350,
+) -> go.Figure:
+    """Country × Sport medal yield heatmap (setup for Best Sport to Fund)."""
+    mode = "efficiency" if mode == "efficiency" else "medals"
+    ns = _build_noc_sport_df(filtered)
+    if ns.empty:
+        return _empty_figure("Country × Sport Medal Matrix", height=height)
+
+    noc_rank = (
+        ns.groupby("country_code", as_index=False)
+        .agg(total_medals=("medals", "sum"), total_athletes=("athletes", "sum"))
+        .sort_values(["total_medals", "total_athletes", "country_code"], ascending=[False, False, True])
+    )
+    top_nocs = noc_rank["country_code"].head(10).tolist()
+    sub = ns[ns["country_code"].isin(top_nocs)]
+    sp_rank = (
+        sub.groupby("discipline", as_index=False)
+        .agg(total_medals=("medals", "sum"), total_athletes=("athletes", "sum"))
+        .sort_values(["total_medals", "total_athletes", "discipline"], ascending=[False, False, True])
+    )
+    top_sports = sp_rank["discipline"].head(10).tolist()
+    if not top_nocs or not top_sports:
+        return _empty_figure("Country × Sport Medal Matrix", height=height)
+
+    med_piv = (
+        sub.pivot_table(index="country_code", columns="discipline", values="medals", aggfunc="sum", fill_value=0)
+        .reindex(index=top_nocs, columns=top_sports, fill_value=0)
+        .iloc[::-1]
+    )
+    ath_piv = (
+        sub.pivot_table(index="country_code", columns="discipline", values="athletes", aggfunc="sum", fill_value=0)
+        .reindex(index=top_nocs, columns=top_sports, fill_value=0)
+        .iloc[::-1]
+    )
+
+    med_arr = med_piv.to_numpy(dtype=float)
+    ath_arr = ath_piv.to_numpy(dtype=float)
+    eff_arr = np.where(ath_arr > 0, med_arr / np.maximum(ath_arr, 1.0) * 100.0, 0.0)
+
+    x_labels = [_short_sport_geo(s, 14) for s in top_sports]
+    y_labels = med_piv.index.astype(str).tolist()
+    customdata = np.stack(
+        [
+            np.broadcast_to(np.array(top_sports, dtype=object), med_arr.shape),
+            med_arr.astype(int),
+            ath_arr.astype(int),
+            np.round(eff_arr, 1),
+        ],
+        axis=-1,
+    )
+
+    if mode == "efficiency":
+        z_vals = np.clip(eff_arr, 0.0, 100.0)
+        text_mat = [[f"{eff_arr[i, j]:.0f}" if med_arr[i, j] > 0 else "" for j in range(len(top_sports))] for i in range(len(y_labels))]
+        cb_title = "Med/100"
+        hover_tpl = (
+            "<b>%{y} · %{customdata[0]}</b><br>"
+            "Medals / 100 ath: %{customdata[3]:.1f}<br>"
+            "Official medals: %{customdata[1]:,} · Athletes: %{customdata[2]:,}<extra></extra>"
+        )
+    else:
+        z_vals = med_arr
+        text_mat = [[f"{int(med_arr[i, j])}" if med_arr[i, j] > 0 else "" for j in range(len(top_sports))] for i in range(len(y_labels))]
+        cb_title = "Medals"
+        hover_tpl = (
+            "<b>%{y} · %{customdata[0]}</b><br>"
+            "Official medals: %{customdata[1]:,}<br>"
+            "Athletes sent: %{customdata[2]:,} · Yield: %{customdata[3]:.1f} / 100 ath<extra></extra>"
+        )
+
+    fig = go.Figure(
+        go.Heatmap(
+            z=z_vals,
+            x=x_labels,
+            y=y_labels,
+            text=text_mat,
+            texttemplate="%{text}",
+            textfont=dict(size=10, color="#0F172A"),
+            customdata=customdata,
+            hovertemplate=hover_tpl,
+            colorscale=[[0.0, "#F8FAFC"], [0.02, "#CCFBF1"], [0.45, "#2DD4BF"], [0.78, "#0F766E"], [1.0, "#D97706"]],
+            xgap=2,
+            ygap=2,
+            colorbar=dict(
+                title=dict(text=cb_title, font=dict(size=10, color="#64748B")),
+                thickness=10,
+                len=0.86,
+                tickfont=dict(size=9.5, color="#64748B"),
+            ),
+        )
+    )
+    apply_editorial_layout(
+        fig,
+        height=height,
+        margin=dict(l=48, r=24, t=14, b=66),
+        xaxis=dict(showgrid=False, tickangle=-30, tickfont=dict(size=9.5, color="#0F172A"), side="bottom"),
+        yaxis=dict(showgrid=False, tickfont=dict(size=10.5, color="#0F172A")),
+    )
+    return fig
+
+
 def render_geography_matrix_html(filtered: dict[str, Any], top_n: int = 25) -> str:
     """Row 3/4 Power BI drill-through table: Delegation Medal & Efficiency Matrix."""
     cty = filtered["countries_summary"]

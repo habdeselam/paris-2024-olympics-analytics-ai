@@ -11,8 +11,10 @@ from src.analytics.athletes import (
     compute_athletes_kpis,
     get_athlete_choices,
     plot_age_height_distribution,
+    plot_bio_and_occupations,
     plot_gender_parity_audit,
     plot_medallist_drivers,
+    plot_peak_age_windows,
     render_athlete_profile_card_html,
 )
 from src.analytics.filters import (
@@ -26,6 +28,8 @@ from src.analytics.geography import (
     plot_continental_or_compare_or_migration,
     plot_delegation_roi_scatter,
     plot_medal_hierarchy,
+    plot_noc_sport_matrix,
+    plot_sport_investment_roi,
     plot_world_choropleth,
     render_geography_matrix_html,
 )
@@ -46,7 +50,9 @@ from src.analytics.schedule import (
 )
 from src.analytics.sports import (
     compute_sports_kpis,
+    plot_head_to_head_analytics,
     plot_irm_and_outcomes,
+    plot_road_to_final_funnel,
     plot_sport_dominance,
     plot_team_ecosystem,
     render_results_table_html,
@@ -349,13 +355,17 @@ def render_geography_outputs(
     roi_scale: str = "log",
     hier_mode: str = "roi_rank",
     compare_mode: str = "continents",
-) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure, str]:
+    sport_roi_mode: str = "win_rate",
+    noc_sport_mode: str = "medals",
+) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure, go.Figure, go.Figure, str]:
     return (
         render_kpi_cards_html(compute_geography_kpis(filtered)),
         plot_world_choropleth(filtered, metric=map_metric or "medals", height=370),
         plot_delegation_roi_scatter(filtered, scale=roi_scale or "log", height=370),
         plot_medal_hierarchy(filtered, mode=hier_mode or "roi_rank", height=340),
         plot_continental_or_compare_or_migration(filtered, mode=compare_mode or "continents", height=340),
+        plot_sport_investment_roi(filtered, mode=sport_roi_mode or "win_rate", height=350),
+        plot_noc_sport_matrix(filtered, mode=noc_sport_mode or "medals", height=350),
         render_geography_matrix_html(filtered, top_n=25),
     )
 
@@ -386,7 +396,9 @@ def render_athletes_outputs(
     dist_mode: str = "age_box",
     parity_mode: str = "roles",
     driver_mode: str = "lift",
-) -> tuple[str, Any, Any, str, go.Figure, go.Figure, go.Figure]:
+    peak_age_mode: str = "extremes",
+    bio_occ_mode: str = "occupations",
+) -> tuple[str, Any, Any, str, go.Figure, go.Figure, go.Figure, go.Figure, go.Figure]:
     kpi_html = render_kpi_cards_html(compute_athletes_kpis(filtered))
     picker_u, compare_u, profile_html = _resolve_picker_and_profile(
         filtered, search_query=search_query, selected_code=selected_code, compare_code=compare_code
@@ -399,6 +411,8 @@ def render_athletes_outputs(
         plot_age_height_distribution(filtered, mode=dist_mode or "age_box", height=360),
         plot_gender_parity_audit(filtered, mode=parity_mode or "roles", height=340),
         plot_medallist_drivers(filtered, mode=driver_mode or "lift", height=340),
+        plot_peak_age_windows(filtered, mode=peak_age_mode or "extremes", height=350),
+        plot_bio_and_occupations(filtered, mode=bio_occ_mode or "occupations", height=350),
     )
 
 
@@ -406,13 +420,17 @@ def render_sports_outputs(
     filtered: dict[str, Any],
     dom_mode: str = "open",
     team_mode: str = "rosters",
+    adv_mode: str = "by_round",
+    h2h_mode: str = "by_noc",
     irm_mode: str = "by_sport",
     stage_filter: str = "finals",
-) -> tuple[str, go.Figure, go.Figure, go.Figure, str]:
+) -> tuple[str, go.Figure, go.Figure, go.Figure, go.Figure, go.Figure, str]:
     return (
         render_kpi_cards_html(compute_sports_kpis(filtered)),
         plot_sport_dominance(filtered, mode=dom_mode or "open", height=360),
         plot_team_ecosystem(filtered, mode=team_mode or "rosters", height=360),
+        plot_road_to_final_funnel(filtered, mode=adv_mode or "by_round", height=350),
+        plot_head_to_head_analytics(filtered, mode=h2h_mode or "by_noc", height=350),
         plot_irm_and_outcomes(filtered, mode=irm_mode or "by_sport", height=330),
         render_results_table_html(filtered, stage_filter=stage_filter or "finals", max_rows=30),
     )
@@ -449,14 +467,20 @@ def build_global_slicer_update_all(
     roi_scale: str,
     hier_mode: str,
     compare_mode: str,
+    sport_roi_mode: str,
+    noc_sport_mode: str,
     search_query: str,
     athlete_code: str | None,
     compare_code: str | None,
     dist_mode: str,
     parity_mode: str,
     driver_mode: str,
+    peak_age_mode: str,
+    bio_occ_mode: str,
     dom_mode: str,
     team_mode: str,
+    adv_mode: str,
+    h2h_mode: str,
     irm_mode: str,
     stage_filter: str,
     venue_region: str,
@@ -469,9 +493,11 @@ def build_global_slicer_update_all(
     scope_html = build_scope_pill_html(format_filter_badge(filtered["active_filters"]))
     chips_html = render_active_filter_chips_html(filtered["active_filters"], filtered)
     ov_u = render_overview_outputs(filtered, sort_by, top_right_mode, donut_mode)
-    geo_u = render_geography_outputs(filtered, map_metric, roi_scale, hier_mode, compare_mode)
-    ath_u = render_athletes_outputs(filtered, search_query, athlete_code, compare_code, dist_mode, parity_mode, driver_mode)
-    sp_u = render_sports_outputs(filtered, dom_mode, team_mode, irm_mode, stage_filter)
+    geo_u = render_geography_outputs(filtered, map_metric, roi_scale, hier_mode, compare_mode, sport_roi_mode, noc_sport_mode)
+    ath_u = render_athletes_outputs(
+        filtered, search_query, athlete_code, compare_code, dist_mode, parity_mode, driver_mode, peak_age_mode, bio_occ_mode
+    )
+    sp_u = render_sports_outputs(filtered, dom_mode, team_mode, adv_mode, h2h_mode, irm_mode, stage_filter)
     sch_u = render_schedule_outputs(filtered, venue_region, gantt_mode, heat_mode, ops_mode)
     return (scope_html, chips_html, *ov_u, *geo_u, *ath_u, *sp_u, *sch_u)
 
@@ -506,6 +532,14 @@ def update_geo_compare(c, s, ef, ag, g, m, mode: str) -> go.Figure:
     return plot_continental_or_compare_or_migration(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "continents", height=340)
 
 
+def update_geo_sport_roi(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_sport_investment_roi(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "win_rate", height=350)
+
+
+def update_geo_noc_sport(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_noc_sport_matrix(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "medals", height=350)
+
+
 def build_athletes_search_update(c, s, ef, ag, g, m, search_query: str, current_code: str | None, compare_code: str | None) -> tuple[Any, Any, str]:
     return _resolve_picker_and_profile(_get_cached_filtered(c, s, ef, ag, g, m), search_query=search_query, selected_code=current_code, compare_code=compare_code)
 
@@ -526,12 +560,28 @@ def update_ath_driver(c, s, ef, ag, g, m, mode: str) -> go.Figure:
     return plot_medallist_drivers(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "lift", height=340)
 
 
+def update_ath_peak_age(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_peak_age_windows(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "extremes", height=350)
+
+
+def update_ath_bio_occ(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_bio_and_occupations(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "occupations", height=350)
+
+
 def update_sp_dom(c, s, ef, ag, g, m, mode: str) -> go.Figure:
     return plot_sport_dominance(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "open", height=360)
 
 
 def update_sp_team(c, s, ef, ag, g, m, mode: str) -> go.Figure:
     return plot_team_ecosystem(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "rosters", height=360)
+
+
+def update_sp_adv(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_road_to_final_funnel(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "by_round", height=350)
+
+
+def update_sp_h2h(c, s, ef, ag, g, m, mode: str) -> go.Figure:
+    return plot_head_to_head_analytics(_get_cached_filtered(c, s, ef, ag, g, m), mode=mode or "by_noc", height=350)
 
 
 def update_sp_irm(c, s, ef, ag, g, m, mode: str) -> go.Figure:
@@ -673,8 +723,8 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
 # ---------- Tab 2: Global & Delegation ROI ----------
 
 def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    kpi_html, map_fig, roi_fig, hier_fig, compare_fig, matrix_val = render_geography_outputs(
-        initial_filtered, "medals", "log", "roi_rank", "continents"
+    kpi_html, map_fig, roi_fig, hier_fig, compare_fig, sport_roi_fig, noc_sport_fig, matrix_val = render_geography_outputs(
+        initial_filtered, "medals", "log", "roi_rank", "continents", "win_rate", "medals"
     )
     geo_kpi = gr.HTML(value=kpi_html, elem_classes=["kpi-row-wrap"])
 
@@ -716,6 +766,25 @@ def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             )
             compare_plot = gr.Plot(value=compare_fig, show_label=False, container=False, elem_classes=["plot-secondary"])
 
+    with gr.Row(elem_classes=["viz-pair-50-50"]):
+        with gr.Column(elem_classes=["viz-card"]):
+            sport_roi_mode = card_header(
+                "Sport Medal Conversion ROI",
+                "% of entering countries winning ≥1 medal · exploratory setup for Best Sport to Fund",
+                [("Win Rate", "win_rate"), ("Open Gems", "open_gems")],
+                "win_rate",
+            )
+            sport_roi_plot = gr.Plot(value=sport_roi_fig, show_label=False, container=False, elem_classes=["plot-secondary"])
+
+        with gr.Column(elem_classes=["viz-card"]):
+            noc_sport_mode = card_header(
+                "Country × Sport Medal Matrix",
+                "Top delegations × top sports yield · hover for athletes sent vs. official medals",
+                [("Medals Won", "medals"), ("Medals / Ath", "efficiency")],
+                "medals",
+            )
+            noc_sport_plot = gr.Plot(value=noc_sport_fig, show_label=False, container=False, elem_classes=["plot-secondary"])
+
     with gr.Column(elem_classes=["viz-card"]):
         card_header("Delegation Medal & Efficiency Matrix", "Pinned country column · tabular numeric alignment")
         matrix_html = gr.HTML(value=matrix_val)
@@ -726,10 +795,14 @@ def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
         "roi_scale": roi_scale,
         "hier_mode": hier_mode,
         "compare_mode": compare_mode,
+        "sport_roi_mode": sport_roi_mode,
+        "noc_sport_mode": noc_sport_mode,
         "map_plot": map_plot,
         "roi_plot": roi_plot,
         "hier_plot": hier_plot,
         "compare_plot": compare_plot,
+        "sport_roi_plot": sport_roi_plot,
+        "noc_sport_plot": noc_sport_plot,
         "matrix_html": matrix_html,
     }
 
@@ -792,6 +865,25 @@ def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             )
             driver_plot = gr.Plot(value=plot_medallist_drivers(initial_filtered, mode="lift", height=340), show_label=False, container=False, elem_classes=["plot-secondary"])
 
+    with gr.Row(elem_classes=["viz-pair-50-50"]):
+        with gr.Column(elem_classes=["viz-card"]):
+            peak_age_mode = card_header(
+                "Medallist Peak Age Windows",
+                "P25–P75 gold prime band & P50 peak vs. field median · setup for Peak Age & Career",
+                [("Youngest / Oldest", "extremes"), ("Prime vs Field", "med_vs_all")],
+                "extremes",
+            )
+            peak_age_plot = gr.Plot(value=plot_peak_age_windows(initial_filtered, mode="extremes", height=350), show_label=False, container=False, elem_classes=["plot-secondary"])
+
+        with gr.Column(elem_classes=["viz-card"]):
+            bio_occ_mode = card_header(
+                "Athlete Bio & Occupation Profiles",
+                "Pre-Games occupation mix & bio text coverage (0–8) · setup for Bio → Sport Fit",
+                [("Occupations", "occupations"), ("Bio by Sport", "bio_by_sport")],
+                "occupations",
+            )
+            bio_occ_plot = gr.Plot(value=plot_bio_and_occupations(initial_filtered, mode="occupations", height=350), show_label=False, container=False, elem_classes=["plot-secondary"])
+
     return {
         "kpi_html": ath_kpi,
         "search_query": search_query,
@@ -801,17 +893,21 @@ def build_athletes_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
         "dist_mode": dist_mode,
         "parity_mode": parity_mode,
         "driver_mode": driver_mode,
+        "peak_age_mode": peak_age_mode,
+        "bio_occ_mode": bio_occ_mode,
         "dist_plot": dist_plot,
         "parity_plot": parity_plot,
         "driver_plot": driver_plot,
+        "peak_age_plot": peak_age_plot,
+        "bio_occ_plot": bio_occ_plot,
     }
 
 
 # ---------- Tab 4: Sports, Teams & Results ----------
 
 def build_sports_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
-    kpi_html, dom_fig, team_fig, irm_fig, results_val = render_sports_outputs(
-        initial_filtered, "open", "rosters", "by_sport", "finals"
+    kpi_html, dom_fig, team_fig, adv_fig, h2h_fig, irm_fig, results_val = render_sports_outputs(
+        initial_filtered, "open", "rosters", "by_round", "by_noc", "by_sport", "finals"
     )
     sp_kpi = gr.HTML(value=kpi_html, elem_classes=["kpi-row-wrap"])
 
@@ -827,12 +923,31 @@ def build_sports_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
 
         with gr.Column(elem_classes=["viz-card"]):
             team_mode = card_header(
-                "Team Ecosystem",
-                "Active team rosters and median squad size or format mix (%)",
-                [("Rosters", "rosters"), ("Format Mix", "format_mix")],
+                "Team Ecosystem & Sport DNA",
+                "Active team rosters, format mix (%), or 45-sport structural DNA · setup for Sport Atlas",
+                [("Rosters", "rosters"), ("Format Mix", "format_mix"), ("Sport DNA", "sport_dna")],
                 "rosters",
             )
             team_plot = gr.Plot(value=team_fig, show_label=False, container=False, elem_classes=["plot-primary"])
+
+    with gr.Row(elem_classes=["viz-pair-50-50"]):
+        with gr.Column(elem_classes=["viz-card"]):
+            adv_mode = card_header(
+                "Road-to-Final Advancement Funnel",
+                "% of round entrants reaching the medal final · exploratory setup for Road to Final",
+                [("By Round", "by_round"), ("By Sport", "by_sport")],
+                "by_round",
+            )
+            adv_plot = gr.Plot(value=adv_fig, show_label=False, container=False, elem_classes=["plot-secondary"])
+
+        with gr.Column(elem_classes=["viz-card"]):
+            h2h_mode = card_header(
+                "Head-to-Head Match Win Rates",
+                "Win % & bout volume across 21 head-to-head sports · setup for Match Winner A vs. B",
+                [("Top NOCs", "by_noc"), ("By Sport", "by_sport")],
+                "by_noc",
+            )
+            h2h_plot = gr.Plot(value=h2h_fig, show_label=False, container=False, elem_classes=["plot-secondary"])
 
     with gr.Column(elem_classes=["viz-card"]):
         irm_mode = card_header(
@@ -856,10 +971,14 @@ def build_sports_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
         "kpi_html": sp_kpi,
         "dom_mode": dom_mode,
         "team_mode": team_mode,
+        "adv_mode": adv_mode,
+        "h2h_mode": h2h_mode,
         "irm_mode": irm_mode,
         "stage_filter": stage_filter,
         "dom_plot": dom_plot,
         "team_plot": team_plot,
+        "adv_plot": adv_plot,
+        "h2h_plot": h2h_plot,
         "irm_plot": irm_plot,
         "results_html": results_html,
     }

@@ -413,6 +413,90 @@ class TestTask8PeakAgeCareerForecaster(unittest.TestCase):
             self.assertGreater(len(fc.plot_career_trajectory(res).data), 0)
 
 
+class TestAnalyticsPredictorAlignment(unittest.TestCase):
+    def test_all_new_analytics_charts_full_and_filtered(self):
+        import numpy as np
+        import plotly.graph_objects as go
+
+        from src.analytics.athletes import plot_bio_and_occupations, plot_peak_age_windows
+        from src.analytics.filters import (
+            ALL_MEDAL_TYPES,
+            DEFAULT_FILTER_KEY,
+            get_filtered_datasets,
+            make_filter_key,
+        )
+        from src.analytics.geography import plot_noc_sport_matrix, plot_sport_investment_roi
+        from src.analytics.sports import (
+            plot_head_to_head_analytics,
+            plot_road_to_final_funnel,
+            plot_team_ecosystem,
+        )
+
+        slices = {
+            "full": get_filtered_datasets(*DEFAULT_FILTER_KEY),
+            "alg": get_filtered_datasets(*make_filter_key(["ALG"], [], [], [], [], list(ALL_MEDAL_TYPES))),
+            "boxing": get_filtered_datasets(*make_filter_key([], ["Boxing"], [], [], [], list(ALL_MEDAL_TYPES))),
+        }
+
+        for label, filtered in slices.items():
+            for mode in ("win_rate", "open_gems"):
+                fig = plot_sport_investment_roi(filtered, mode=mode)
+                self.assertIsInstance(fig, go.Figure, f"{label} sport_roi {mode}")
+                self.assertGreater(len(fig.data), 0, f"{label} sport_roi {mode} empty")
+
+            for mode in ("medals", "efficiency"):
+                fig = plot_noc_sport_matrix(filtered, mode=mode)
+                self.assertIsInstance(fig, go.Figure, f"{label} noc_sport {mode}")
+                self.assertGreater(len(fig.data), 0, f"{label} noc_sport {mode} empty")
+
+            for mode in ("extremes", "med_vs_all"):
+                fig = plot_peak_age_windows(filtered, mode=mode)
+                self.assertIsInstance(fig, go.Figure, f"{label} peak_age {mode}")
+                self.assertGreater(len(fig.data), 0, f"{label} peak_age {mode} empty")
+
+            for mode in ("occupations", "bio_by_sport"):
+                fig = plot_bio_and_occupations(filtered, mode=mode)
+                self.assertIsInstance(fig, go.Figure, f"{label} bio_occ {mode}")
+                self.assertGreater(len(fig.data), 0, f"{label} bio_occ {mode} empty")
+
+            dna_fig = plot_team_ecosystem(filtered, mode="sport_dna")
+            self.assertIsInstance(dna_fig, go.Figure, f"{label} sport_dna")
+            self.assertGreater(len(dna_fig.data), 0, f"{label} sport_dna empty")
+
+            for mode in ("by_round", "by_sport"):
+                fig = plot_road_to_final_funnel(filtered, mode=mode)
+                self.assertIsInstance(fig, go.Figure, f"{label} adv {mode}")
+                self.assertGreater(len(fig.data), 0, f"{label} adv {mode} empty")
+
+            for mode in ("by_noc", "by_sport"):
+                fig = plot_head_to_head_analytics(filtered, mode=mode)
+                self.assertIsInstance(fig, go.Figure, f"{label} h2h {mode}")
+                self.assertGreater(len(fig.data), 0, f"{label} h2h {mode} empty")
+
+        # Verify Algeria Road-to-Final pass-through is NOT inflated to 100%
+        alg_adv = plot_road_to_final_funnel(slices["alg"], mode="by_round")
+        rates = np.asarray(alg_adv.data[0].x, dtype=float)
+        self.assertTrue(np.any(rates < 100.0), f"Expected non-100% ALG round pass-through, got {rates}")
+
+    def test_reset_and_global_slicer_tuple_counts(self):
+        import app as app_mod
+        from src.analytics.filters import ALL_MEDAL_TYPES
+        from src.ui.tabs.analytics import build_global_slicer_update_all
+
+        reset_out = app_mod._reset_and_refresh()
+        self.assertEqual(len(reset_out), 68)
+
+        slicer_out = build_global_slicer_update_all(
+            ["ALG"], [], [], [], [], list(ALL_MEDAL_TYPES),
+            "olympic", "daily", "tier",
+            "medals", "log", "roi_rank", "continents", "win_rate", "medals",
+            "", None, "NONE", "age_box", "roles", "lift", "extremes", "occupations",
+            "open", "rosters", "by_round", "by_noc", "by_sport", "finals",
+            "paris", "spans", "all", "venues",
+        )
+        self.assertEqual(len(slicer_out), 37)
+
+
 class TestGradioAppBuilds(unittest.TestCase):
     def test_build_app(self):
         import app as app_mod
