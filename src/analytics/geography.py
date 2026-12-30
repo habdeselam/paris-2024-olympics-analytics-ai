@@ -162,7 +162,7 @@ def compute_geography_kpis(filtered: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {"key": "countries", "title": "Medalling NOCs", "value": medalling_nocs, "value_fmt": f"{medalling_nocs:,} / {total_nocs:,}", "subtitle": noc_sub, "chip": noc_chip, "chip_tone": noc_tone},
         {"key": "athletes", "title": "Leading Continent", "value": lead_m, "value_fmt": lead_name, "subtitle": lead_sub, "chip": lead_chip, "chip_tone": lead_tone},
-        {"key": "medals", "title": "Top Delegation ROI", "value": roi_num, "value_fmt": roi_val, "subtitle": roi_sub, "chip": roi_chip, "chip_tone": roi_tone},
+        {"key": "medals", "title": "Top Country Efficiency", "value": roi_num, "value_fmt": roi_val, "subtitle": roi_sub, "chip": roi_chip, "chip_tone": roi_tone},
         {"key": "sports", "title": "Most Efficient Region", "value": eff_rate, "value_fmt": eff_name, "subtitle": eff_sub, "chip": eff_chip, "chip_tone": eff_tone},
         {"key": "events", "title": "Talent Mobility", "value": mig_count, "value_fmt": f"{mig_count:,}", "subtitle": mig_sub, "chip": mig_chip, "chip_tone": mig_tone},
     ]
@@ -184,7 +184,7 @@ def plot_world_choropleth(
 
     if metric == "roi":
         z_col = "roi_100"
-        title = "Delegation ROI — Medals / 100 Ath"
+        title = "Country Efficiency — Medals / 100 Ath"
         colorscale = [[0.0, "#F5F5F4"], [0.05, "#FEF3C7"], [0.5, "#D97706"], [1.0, "#92400E"]]
         cb_title = "Medals / 100"
     elif metric == "athletes":
@@ -251,7 +251,7 @@ def plot_world_choropleth(
                     "<b>%{customdata[0]} (%{customdata[1]})</b> · %{customdata[2]}<br>"
                     "Rank: %{customdata[3]} · Medals: <b>%{customdata[4]:,}</b> "
                     "(%{customdata[5]}G / %{customdata[6]}S / %{customdata[7]}B)<br>"
-                    "Athletes: %{customdata[8]:,} · ROI: %{customdata[9]:.1f} / 100 ath<br>"
+                    "Athletes: %{customdata[8]:,} · Efficiency: %{customdata[9]:.1f} / 100 ath<br>"
                     "Female: %{customdata[10]} · Foreign-born: %{customdata[11]}"
                     "<extra></extra>"
                 ),
@@ -309,12 +309,12 @@ def plot_delegation_roi_scatter(
     """Delegation ROI scatter with clean log ticks, quadrant benchmarks & haloed labels."""
     cty = filtered["countries_summary"]
     if cty.empty:
-        return _empty_figure("Delegation ROI — Athletes vs. Medals", height=height)
+        return _empty_figure("Country Efficiency — Athletes vs. Medals", height=height)
 
     scale = "linear" if scale == "linear" else "log"
     base = cty[cty["total_athletes"] > 0].copy()
     if base.empty:
-        return _empty_figure("Delegation ROI — Athletes vs. Medals", height=height)
+        return _empty_figure("Country Efficiency — Athletes vs. Medals", height=height)
 
     total_ath_all = float(base["total_athletes"].sum())
     total_med_all = float(base["total_medals"].sum())
@@ -324,7 +324,7 @@ def plot_delegation_roi_scatter(
         plot_df = base[base["total_medals"] > 0].copy()
         if plot_df.empty:
             return _empty_figure(
-                "Delegation ROI — Athletes vs. Medals",
+                "Country Efficiency — Athletes vs. Medals",
                 height=height,
                 message="No medalling NOCs for log scale (try Linear)",
             )
@@ -378,7 +378,7 @@ def plot_delegation_roi_scatter(
                     "<b>%{customdata[0]} (%{customdata[1]})</b><br>"
                     "Athletes: %{x:,} · Medals: <b>%{y:,}</b> "
                     "(%{customdata[2]}G / %{customdata[3]}S / %{customdata[4]}B)<br>"
-                    "ROI: %{customdata[5]:.1f} medals / 100 ath"
+                    "Efficiency: %{customdata[5]:.1f} medals / 100 ath"
                     "<extra></extra>"
                 ),
             )
@@ -890,7 +890,7 @@ def plot_continental_or_compare_or_migration(
                 hovertemplate=(
                     "<b>%{customdata[0]}</b><br>"
                     f"{short}: " + "%{y:,} · Total: %{customdata[1]:,}<br>"
-                    "Athletes: %{customdata[2]:,} · ROI: %{customdata[3]:.1f} / 100 ath"
+                    "Athletes: %{customdata[2]:,} · Efficiency: %{customdata[3]:.1f} / 100 ath"
                     "<extra></extra>"
                 ),
             )
@@ -993,7 +993,7 @@ def plot_sport_investment_roi(
     mode = "open_gems" if mode == "open_gems" else "win_rate"
     ns = _build_noc_sport_df(filtered)
     if ns.empty:
-        return _empty_figure("Sport Medal Conversion ROI", height=height)
+        return _empty_figure("Sport Medal Win Rate", height=height)
 
     n_active_nocs = int(ns["country_code"].nunique())
     # Single / small delegation guard: show actual footprint & yield instead of binary 0%/100%
@@ -1006,7 +1006,7 @@ def plot_sport_investment_roi(
             .iloc[::-1]
         )
         if agg.empty:
-            return _empty_figure("Sport Medal Conversion ROI", height=height)
+            return _empty_figure("Sport Medal Win Rate", height=height)
         y_labels = [_short_sport_geo(s, 18) for s in agg["discipline"]]
         colors = [PARIS_PALETTE["teal"] if int(m) > 0 else PARIS_PALETTE["silver"] for m in agg["medals"]]
         text_labels = [f"{int(r.medals)}M · {int(r.athletes)} ath" for r in agg.itertuples(index=False)]
@@ -1062,7 +1062,7 @@ def plot_sport_investment_roi(
     )
     agg = agg[agg["total_athletes"] > 0].copy()
     if agg.empty:
-        return _empty_figure("Sport Medal Conversion ROI", height=height)
+        return _empty_figure("Sport Medal Win Rate", height=height)
 
     agg["win_rate_pct"] = agg["medalling_nocs"] / np.maximum(agg["n_nocs"], 1) * 100.0
     agg["avg_squad"] = agg["total_athletes"] / np.maximum(agg["n_nocs"], 1)

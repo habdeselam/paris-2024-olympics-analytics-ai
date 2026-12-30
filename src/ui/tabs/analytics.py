@@ -65,13 +65,13 @@ from src.ui.components import (
 from src.ui.theme import build_sidebar_brand_html, build_sidebar_footer_html
 
 NAV_PAGES: list[dict[str, Any]] = [
-    {"id": "analytics_overview", "section": "Analytics", "label": "Executive Overview", "title": "Executive Overview", "show_filters": True, "status_note": "Live", "bullets": []},
-    {"id": "analytics_geography", "section": "Analytics", "label": "Global & Delegation ROI", "title": "Global & Delegation ROI", "show_filters": True, "status_note": "Live", "bullets": []},
-    {"id": "analytics_athletes", "section": "Analytics", "label": "Athletes, Parity & Profiles", "title": "Athletes, Parity & Profiles", "show_filters": True, "status_note": "Live", "bullets": []},
-    {"id": "analytics_sports", "section": "Analytics", "label": "Sports, Teams & Results", "title": "Sports, Teams & Results", "show_filters": True, "status_note": "Live", "bullets": []},
-    {"id": "analytics_schedule", "section": "Analytics", "label": "Venues & Schedule Ops", "title": "Venues & Schedule Ops", "show_filters": True, "status_note": "Live", "bullets": []},
-    {"id": "ml_predictor", "section": "Machine Learning", "label": "AI Predictor & Studio", "title": "AI Predictor & Studio", "show_filters": False, "status_note": "Live", "bullets": []},
-    {"id": "ml_monitoring", "section": "Machine Learning", "label": "W&B MLOps & Monitor", "title": "W&B MLOps & Monitor", "show_filters": False, "status_note": "Live", "bullets": []},
+    {"id": "analytics_overview", "section": "Analytics", "label": "Overview", "title": "Overview", "show_filters": True, "status_note": "Live", "bullets": []},
+    {"id": "analytics_geography", "section": "Analytics", "label": "Countries & World Map", "title": "Countries & World Map", "show_filters": True, "status_note": "Live", "bullets": []},
+    {"id": "analytics_athletes", "section": "Analytics", "label": "Athletes & Profiles", "title": "Athletes & Profiles", "show_filters": True, "status_note": "Live", "bullets": []},
+    {"id": "analytics_sports", "section": "Analytics", "label": "Sports & Results", "title": "Sports & Results", "show_filters": True, "status_note": "Live", "bullets": []},
+    {"id": "analytics_schedule", "section": "Analytics", "label": "Venues & Schedule", "title": "Venues & Schedule", "show_filters": True, "status_note": "Live", "bullets": []},
+    {"id": "ml_predictor", "section": "Machine Learning", "label": "AI Predictions", "title": "AI Predictions", "show_filters": False, "status_note": "Live", "bullets": []},
+    {"id": "ml_monitoring", "section": "Machine Learning", "label": "MLOps & Monitoring", "title": "MLOps & Monitoring", "show_filters": False, "status_note": "Live", "bullets": []},
 ]
 
 NAV_PAGES_BY_ID: dict[str, dict[str, Any]] = {p["id"]: p for p in NAV_PAGES}
@@ -723,7 +723,7 @@ def build_overview_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-# ---------- Tab 2: Global & Delegation ROI ----------
+# ---------- Tab 2: Countries & World Map ----------
 
 def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
     kpi_html, map_fig, roi_fig, hier_fig, compare_fig, sport_roi_fig, noc_sport_fig, matrix_val = render_geography_outputs(
@@ -736,14 +736,14 @@ def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             map_metric = card_header(
                 "Global Medal & Participation Map",
                 "Natural Earth projection · hover any nation for full breakdown",
-                [("Medals", "medals"), ("ROI / 100", "roi"), ("Athletes", "athletes")],
+                [("Medals", "medals"), ("Medals / 100", "roi"), ("Athletes", "athletes")],
                 "medals",
             )
             map_plot = gr.Plot(value=map_fig, show_label=False, container=False, elem_classes=["plot-primary"])
 
         with gr.Column(elem_classes=["viz-card"]):
             roi_scale = card_header(
-                "Delegation ROI: Athletes vs. Medals",
+                "Country Efficiency: Athletes vs. Medals",
                 "Bubble size = Gold medals · dashed benchmarks = median squad & avg efficiency",
                 [("Log Scale", "log"), ("Linear", "linear")],
                 "log",
@@ -755,7 +755,7 @@ def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
             hier_mode = card_header(
                 "Efficiency Ranking & Hierarchy",
                 "Medals per 100 athletes (min 5-athlete squad) or regional breakdown",
-                [("ROI Ranking", "roi_rank"), ("Treemap", "treemap"), ("Sunburst", "sunburst")],
+                [("Efficiency Ranking", "roi_rank"), ("Treemap", "treemap"), ("Sunburst", "sunburst")],
                 "roi_rank",
             )
             hier_plot = gr.Plot(value=hier_fig, show_label=False, container=False, elem_classes=["plot-secondary"])
@@ -772,7 +772,7 @@ def build_geography_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
     with gr.Row(elem_classes=["viz-pair-50-50"]):
         with gr.Column(elem_classes=["viz-card"]):
             sport_roi_mode = card_header(
-                "Sport Medal Conversion ROI",
+                "Sport Medal Win Rate",
                 "% of entering countries winning ≥1 medal · exploratory setup for Best Sport to Fund",
                 [("Win Rate", "win_rate"), ("Open Gems", "open_gems")],
                 "win_rate",
