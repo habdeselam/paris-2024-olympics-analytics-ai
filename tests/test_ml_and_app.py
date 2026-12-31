@@ -531,5 +531,148 @@ class TestGradioAppBuilds(unittest.TestCase):
         self.assertIsNotNone(app_mod.demo)
 
 
+class TestWandbMLOpsExtensions(unittest.TestCase):
+    def test_production_model_specs_cover_all_8_tasks(self):
+        from src.mlops.wandb_registry import PRODUCTION_MODEL_SPECS
+
+        expected = {f"task{i}" for i in range(1, 9)}
+        self.assertEqual(set(PRODUCTION_MODEL_SPECS.keys()), expected)
+        for key, spec in PRODUCTION_MODEL_SPECS.items():
+            for field in ("artifact_name", "registry_collection", "filename", "metadata_file", "metric_key", "label"):
+                self.assertTrue(spec.get(field), f"{key} missing {field}")
+
+    def test_configure_wandb_metrics_and_send_alert(self):
+        from src.mlops.wandb_registry import configure_wandb_metrics, send_wandb_alert
+
+        calls: dict = {"define": [], "alert": []}
+
+        class _FakeRun:
+            def define_metric(self, name, **kwargs):
+                calls["define"].append((name, kwargs))
+
+            def alert(self, **kwargs):
+                calls["alert"].append(kwargs)
+
+        fake = _FakeRun()
+        configure_wandb_metrics(fake)
+        defined_names = {n for n, _ in calls["define"]}
+        self.assertIn("iter/step", defined_names)
+        self.assertIn("fold/step", defined_names)
+        self.assertIn("monitor/step", defined_names)
+        self.assertIn("cv/pr_auc", defined_names)
+
+        res_none = send_wandb_alert(None, "Test Title", "Test Body", level="WARN")
+        self.assertFalse(res_none["sent"])
+        self.assertEqual(res_none["reason"], "no_active_run")
+
+        res_ok = send_wandb_alert(fake, "Drift Alert", "PSI=0.50", level="WARN", wait_duration_minutes=5)
+        self.assertTrue(res_ok["sent"])
+        self.assertEqual(len(calls["alert"]), 1)
+
+        with self.assertRaises(ValueError):
+            send_wandb_alert(fake, "   ", "Body", level="WARN")
+        with self.assertRaises(ValueError):
+            send_wandb_alert(fake, "Title", "Body", level="CRITICAL")
+
+    def test_decide_promotion_gate_rules(self):
+        from src.mlops.wandb_registry import decide_promotion_gate
+
+        prod = {"test_pr_auc": 0.800, "test_ece": 0.011}
+        win = decide_promotion_gate(
+            {"test_pr_auc": 0.812, "test_ece": 0.012}, prod, "test_pr_auc", higher_is_better=True, min_improvement=0.005, max_ece=0.02
+        )
+        self.assertTrue(win["approved"])
+
+        lose = decide_promotion_gate(
+            {"test_pr_auc": 0.801, "test_ece": 0.012}, prod, "test_pr_auc", higher_is_better=True, min_improvement=0.005, max_ece=0.02
+        )
+        self.assertFalse(lose["approved"])
+
+        bad_ece = decide_promotion_gate(
+            {"test_pr_auc": 0.850, "test_ece": 0.045}, prod, "test_pr_auc", higher_is_better=True, min_improvement=0.005, max_ece=0.02
+        )
+        self.assertFalse(bad_ece["approved"])
+        self.assertIn("ECE", bad_ece["reason"])
+
+    def test_sweep_config_includes_hyperband(self):
+        from scripts.sweep import build_sweep_config
+
+        cfg_hb = build_sweep_config("lgbm", "test-hb-sweep", early_terminate=True)
+        self.assertEqual(cfg_hb["early_terminate"]["type"], "hyperband")
+        self.assertEqual(cfg_hb["method"], "bayes")
+
+        cfg_no = build_sweep_config("lgbm", "test-no-hb-sweep", early_terminate=False)
+        self.assertNotIn("early_terminate", cfg_no)
+
+    def test_fit_with_learning_curves_smoke(self):
+        from src.ml.features import build_modeling_dataset
+        from src.ml.models import create_data_splits, fit_with_learning_curves
+
+        tables = load_ml_source_tables()
+        X, y, groups, _ = build_modeling_dataset(tables)
+        splits = create_data_splits(X, y, groups, test_size=0.16, cal_size=0.16, random_state=42)
+        logged = []
+
+        class _LogRun:
+            def log(self, payload):
+                logged.append(payload)
+
+        res = fit_with_learning_curves(
+            "lgbm",
+            {"n_estimators": 20, "learning_rate": 0.05},
+            splits["X_train"].iloc[:400],
+            splits["y_train"].iloc[:400],
+            splits["X_cal"].iloc[:150],
+            splits["y_cal"].iloc[:150],
+            run=_LogRun(),
+            log_every=5,
+            prefix="smoke_",
+        )
+        self.assertEqual(len(res["val_logloss"]), 20)
+        self.assertGreater(len(logged), 0)
+        self.assertIn("iter/smoke_val_logloss", logged[0])
+
+    def test_monitor_evaluate_and_send_alerts_cooldown(self):
+        import src.mlops.monitoring as mon_mod
+
+        orig_log = mon_mod.INFERENCE_LOG_PATH
+        tmp_log = ROOT_DIR / "logs" / "_test_alert.jsonl"
+        sent_calls = []
+
+        class _AlertRun:
+            def alert(self, **kwargs):
+                sent_calls.append(kwargs)
+
+        try:
+            mon_mod.INFERENCE_LOG_PATH = tmp_log
+            mon = LiveInferenceMonitor(max_memory=50, flush_every=999)
+            mon._wandb_run = _AlertRun()
+            stable = {"overall_status": "Stable", "max_psi": 0.04, "n_queries": 30, "features": []}
+            r0 = mon.evaluate_and_send_alerts(stable)
+            self.assertFalse(r0["sent"])
+            self.assertTrue(r0.get("skipped"))
+
+            drifted = {
+                "overall_status": "Drift Alert",
+                "max_psi": 0.42,
+                "n_queries": 30,
+                "features": [{"feature": "age", "psi": 0.42, "status": "Drift Alert"}],
+            }
+            r1 = mon.evaluate_and_send_alerts(drifted, cooldown_seconds=900)
+            self.assertTrue(r1["sent"])
+            self.assertEqual(len(sent_calls), 1)
+
+            r2 = mon.evaluate_and_send_alerts(drifted, cooldown_seconds=900)
+            self.assertFalse(r2["sent"])
+            self.assertEqual(r2.get("reason"), "cooldown_active")
+            self.assertEqual(len(sent_calls), 1)
+            mon._wandb_run = None
+            mon.shutdown()
+        finally:
+            mon_mod.INFERENCE_LOG_PATH = orig_log
+            if tmp_log.exists():
+                tmp_log.unlink()
+
+
 if __name__ == "__main__":
     unittest.main()

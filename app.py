@@ -324,6 +324,14 @@ def build_app() -> gr.Blocks:
     return app
 
 
+if os.getenv("WANDB_PULL_MODELS", "0").strip() == "1":
+    from src.mlops.wandb_registry import pull_production_models_from_registry
+
+    _pull_res = pull_production_models_from_registry(verify_only=False)
+    _ok = sum(1 for r in _pull_res if r.get("copied"))
+    print(f"[W&B Registry] Pulled {_ok}/{len(_pull_res)} :production model bundles.")
+
+
 demo = build_app()
 
 

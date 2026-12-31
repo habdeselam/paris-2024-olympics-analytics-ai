@@ -1,5 +1,6 @@
 """Model training, CatBoost, calibrated ensembling, Mondrian conformal sets, and plots."""
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -394,13 +395,14 @@ def cross_validate_pipeline(
     y_train: pd.Series,
     n_splits: int = 5,
     random_state: int = 42,
+    fold_callback: Callable[[int, dict[str, float], float], None] | None = None,
 ) -> dict[str, Any]:
     """Run leak-free StratifiedKFold CV (n_jobs=1 outer loop to avoid Windows contention)."""
     skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
     oof_prob = np.zeros(len(y_train), dtype=float)
     fold_metrics: list[dict[str, float]] = []
 
-    for tr_idx, va_idx in skf.split(X_train, y_train):
+    for fold_idx, (tr_idx, va_idx) in enumerate(skf.split(X_train, y_train), start=1):
         est = clone(pipeline)
         est.fit(X_train.iloc[tr_idx], y_train.iloc[tr_idx])
         probs = est.predict_proba(X_train.iloc[va_idx])[:, 1]
@@ -409,6 +411,9 @@ def cross_validate_pipeline(
         m = evaluate_binary_predictions(y_train.iloc[va_idx], probs, threshold=0.5)
         m["f1_opt"] = fold_f1_opt
         fold_metrics.append(m)
+        if fold_callback is not None:
+            running_pr = float(np.mean([fm["pr_auc"] for fm in fold_metrics]))
+            fold_callback(fold_idx, m, running_pr)
 
     summary: dict[str, float] = {}
     for key in ("pr_auc", "roc_auc", "brier_score", "log_loss", "ece", "f1_opt", "lift_at_10pct", "precision_at_10pct"):
@@ -665,3 +670,105 @@ def save_evaluation_plots(
     paths["confusion_matrix"] = cm_path
 
     return paths
+
+
+def fit_with_learning_curves(
+    model_family: str,
+    params: dict[str, Any] | None,
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    X_val: pd.DataFrame,
+    y_val: pd.Series,
+    random_state: int = 42,
+    run: Any = None,
+    log_every: int = 10,
+    prefix: str = "",
+) -> dict[str, Any]:
+    """Fit a GBDT on preprocessed features while recording and optionally logging per-iteration loss curves."""
+    if model_family not in ("lgbm", "xgb", "catboost"):
+        raise ValueError(f"Learning curves support 'lgbm', 'xgb', or 'catboost', got '{model_family}'.")
+
+    cfg = default_model_params(model_family)
+    if params:
+        cfg.update(params)
+
+    prep = build_preprocessor(scale_numeric=False)
+    y_tr = np.asarray(y_train, dtype=int)
+    y_va = np.asarray(y_val, dtype=int)
+    X_tr = prep.fit_transform(X_train, y_tr)
+    X_va = prep.transform(X_val)
+
+    if model_family == "lgbm":
+        est: Any = LGBMClassifier(
+            **cfg,
+            objective="binary",
+            random_state=random_state,
+            n_jobs=-1,
+            verbosity=-1,
+        )
+        est.fit(
+            X_tr,
+            y_tr,
+            eval_set=[(X_tr, y_tr), (X_va, y_va)],
+            eval_names=["train", "val"],
+            eval_metric="binary_logloss",
+        )
+        ev = est.evals_result_
+        train_loss = [float(v) for v in ev["train"]["binary_logloss"]]
+        val_loss = [float(v) for v in ev["val"]["binary_logloss"]]
+    elif model_family == "xgb":
+        est = XGBClassifier(
+            **cfg,
+            objective="binary:logistic",
+            eval_metric="logloss",
+            tree_method="hist",
+            random_state=random_state,
+            n_jobs=-1,
+        )
+        est.fit(X_tr, y_tr, eval_set=[(X_tr, y_tr), (X_va, y_va)], verbose=False)
+        ev = est.evals_result()
+        train_loss = [float(v) for v in ev["validation_0"]["logloss"]]
+        val_loss = [float(v) for v in ev["validation_1"]["logloss"]]
+    else:
+        est = CatBoostClassifier(
+            **cfg,
+            loss_function="Logloss",
+            eval_metric="Logloss",
+            random_seed=random_state,
+            thread_count=-1,
+            verbose=0,
+            allow_writing_files=False,
+        )
+        est.fit(X_tr, y_tr, eval_set=(X_va, y_va), verbose=0)
+        ev = est.get_evals_result()
+        train_loss = [float(v) for v in ev["learn"]["Logloss"]]
+        val_loss = [float(v) for v in ev["validation"]["Logloss"]]
+
+    n_steps = len(val_loss)
+    steps = list(range(1, n_steps + 1))
+    best_idx = int(np.argmin(val_loss))
+    val_prob = np.asarray(est.predict_proba(X_va)[:, 1], dtype=float)
+
+    if run is not None and n_steps > 0:
+        stride = max(1, int(log_every))
+        for i in range(n_steps):
+            step = i + 1
+            if step == 1 or step % stride == 0 or step == n_steps:
+                run.log(
+                    {
+                        "iter/step": step,
+                        f"iter/{prefix}train_logloss": round(train_loss[i], 6),
+                        f"iter/{prefix}val_logloss": round(val_loss[i], 6),
+                    }
+                )
+
+    return {
+        "family": model_family,
+        "steps": steps,
+        "train_logloss": train_loss,
+        "val_logloss": val_loss,
+        "best_val_logloss": round(float(val_loss[best_idx]), 6),
+        "best_iteration": int(best_idx + 1),
+        "val_pr_auc": round(float(average_precision_score(y_va, val_prob)), 5),
+        "val_roc_auc": round(float(roc_auc_score(y_va, val_prob)), 5),
+    }

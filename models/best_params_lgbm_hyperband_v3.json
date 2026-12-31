@@ -1,0 +1,40 @@
+{
+  "model_family": "lgbm",
+  "sweep_name": "sweep-t1-lgbm-hyperband-v3-clean",
+  "sweep_id": "sjuxqv28",
+  "early_terminate": true,
+  "trial_name": "sweep-t1-lgbm-hyperband-v3-clean-trial-04",
+  "params": {
+    "colsample_bytree": 0.65,
+    "learning_rate": 0.06547,
+    "max_depth": 8,
+    "min_child_samples": 25,
+    "n_estimators": 600,
+    "num_leaves": 47,
+    "reg_alpha": 0.5228,
+    "reg_lambda": 2.91396,
+    "subsample": 0.95,
+    "subsample_freq": 1
+  },
+  "cv_pr_auc": 0.78786,
+  "cv_summary": {
+    "pr_auc_mean": 0.78786,
+    "pr_auc_std": 0.01552,
+    "roc_auc_mean": 0.89479,
+    "roc_auc_std": 0.00852,
+    "brier_score_mean": 0.07659,
+    "brier_score_std": 0.00371,
+    "log_loss_mean": 0.28794,
+    "log_loss_std": 0.01443,
+    "ece_mean": 0.04102,
+    "ece_std": 0.00407,
+    "f1_opt_mean": 0.71258,
+    "f1_opt_std": 0.0181,
+    "lift_at_10pct_mean": 5.02545,
+    "lift_at_10pct_std": 0.10974,
+    "precision_at_10pct_mean": 0.92848,
+    "precision_at_10pct_std": 0.02063
+  },
+  "trial_url": "https://forge.coreweave.com/wandb/habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes/paris-2024-olympics-analytics-ai/runs/0g0wnswq",
+  "fold1_best_iteration": 295
+}

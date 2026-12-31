@@ -21,6 +21,7 @@ wandb/
 .gradio/
 gradio_cached_examples/
 logs/
+models/.wandb_pull_cache/
 
 # OS
 .DS_Store

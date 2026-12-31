@@ -17,6 +17,11 @@ from src.mlops.monitoring import (
     plot_model_arena_comparison,
     plot_psi_drift_bar,
 )
+from src.mlops.wandb_registry import (
+    PRODUCTION_MODEL_SPECS,
+    list_registry_inventory,
+    pull_production_models_from_registry,
+)
 
 MODELS_DIR = ROOT_DIR / "models"
 
@@ -178,6 +183,106 @@ def _render_shap_global_card_html() -> str:
     )
 
 
+def _render_report_banner_html() -> str:
+    rep = _load_json("wandb_report.json")
+    proj_url = f"https://forge.coreweave.com/wandb/{WANDB_ENTITY}/{WANDB_PROJECT}" if WANDB_ENTITY else "https://wandb.ai"
+    rep_url = rep.get("report_url")
+    title = html.escape(str(rep.get("title", "Paris 2024 Olympics — Multi-Task ML & MLOps Executive Report")))
+    if rep_url:
+        cta = (
+            f'<a class="lineage-link" href="{html.escape(str(rep_url))}" target="_blank" rel="noopener" '
+            'style="font-weight:700;padding:6px 12px;border:1px solid #0F5C6E;border-radius:6px;text-decoration:none;">'
+            'Open Live W&amp;B Report &nearr;</a>'
+        )
+        sub = f"Saved {html.escape(str(rep.get('created_at_utc', '')))} &middot; Includes learning curves, Bayesian HPO parameter importance, parallel coordinates &amp; 8-model registry governance."
+    else:
+        cta = (
+            f'<a class="lineage-link" href="{html.escape(proj_url)}" target="_blank" rel="noopener" '
+            'style="font-weight:700;padding:6px 12px;border:1px solid #CBD5E1;border-radius:6px;text-decoration:none;">'
+            'Open W&amp;B Project &nearr;</a>'
+        )
+        sub = "Run <code>python scripts/create_wandb_report.py</code> to generate and link a shareable live W&amp;B Report."
+    return (
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">'
+        f'<div><div class="card-title" style="margin-bottom:3px;">{title}</div>'
+        f'<div style="font-size:12px;color:#475569;">{sub}</div></div>'
+        f'<div style="display:flex;gap:10px;align-items:center;">{cta}</div>'
+        '</div>'
+    )
+
+
+def _render_registry_table_html(rows: list[dict[str, Any]]) -> str:
+    if not rows:
+        return '<div class="table-empty">No registry inventory loaded. Click "Refresh Registry Status".</div>'
+    body = []
+    for r in rows:
+        mv = r.get("metric_value")
+        mv_txt = f"{float(mv):.4f}" if isinstance(mv, (int, float)) else "—"
+        url = html.escape(str(r.get("url", "#")))
+        src = html.escape(str(r.get("source", "local")))
+        body.append(
+            "<tr>"
+            f"<td class='col-pin cell-strong'>{html.escape(str(r.get('label', r.get('task_key'))))}</td>"
+            f"<td><code>{html.escape(str(r.get('registry_collection', '')))}</code></td>"
+            f"<td class='num'><span class='kpi-chip kpi-chip--teal'>{html.escape(str(r.get('production_version', '—')))}</span></td>"
+            f"<td class='num'>{html.escape(str(r.get('rollback_versions', '—')))}</td>"
+            f"<td class='num'>{html.escape(str(r.get('staging_versions', '—')))}</td>"
+            f"<td class='num'><code>{html.escape(str(r.get('metric_key', '')))}</code> = <strong>{mv_txt}</strong></td>"
+            f"<td class='num'>{src}</td>"
+            f"<td><a class='lineage-link' href='{url}' target='_blank' rel='noopener'>Open &nearr;</a></td>"
+            "</tr>"
+        )
+    return (
+        '<div class="exec-table-scroll">'
+        '<table class="exec-table">'
+        '<thead><tr><th class="col-pin">Task / Model</th><th>Registry Collection</th>'
+        '<th class="num">:production</th><th class="num">:rollback</th><th class="num">:staging</th>'
+        '<th class="num">Primary Metric</th><th class="num">Source</th><th>Link</th></tr></thead>'
+        f"<tbody>{''.join(body)}</tbody></table></div>"
+    )
+
+
+def _local_registry_placeholder_rows() -> list[dict[str, Any]]:
+    base_url = f"https://forge.coreweave.com/wandb/{WANDB_ENTITY}/{WANDB_PROJECT}" if WANDB_ENTITY else "https://wandb.ai"
+    rows: list[dict[str, Any]] = []
+    for task_key, spec in PRODUCTION_MODEL_SPECS.items():
+        meta = _load_json(spec["metadata_file"])
+        rows.append(
+            {
+                "task_key": task_key,
+                "label": spec["label"],
+                "registry_collection": spec["registry_collection"],
+                "production_version": "click refresh",
+                "rollback_versions": "—",
+                "staging_versions": "—",
+                "metric_key": spec["metric_key"],
+                "metric_value": meta.get(spec["metric_key"]),
+                "source": "local_cache",
+                "url": meta.get("wandb_promotion_run_url") or base_url,
+            }
+        )
+    return rows
+
+
+def _render_last_alert_html(alert: dict[str, Any] | None) -> str:
+    if not alert:
+        return (
+            '<div style="font-size:12px;color:#475569;">No W&amp;B alert emitted in this session yet. '
+            'Run <strong>Simulate Drift Burst (15)</strong> then click <strong>Test Drift Alert &rarr; W&amp;B</strong>.</div>'
+        )
+    sent = bool(alert.get("sent"))
+    pill = "status-pill-ok" if sent else "status-pill-warn"
+    state = f"SENT ({alert.get('level', 'WARN')})" if sent else f"LOCAL ONLY ({html.escape(str(alert.get('reason', 'offline')))})"
+    return (
+        f'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">'
+        f'<span class="{pill}">{state}</span>'
+        f'<strong style="font-size:12px;">{html.escape(str(alert.get("title", "")))}</strong>'
+        f'<span style="font-size:11px;color:#64748B;">{html.escape(str(alert.get("timestamp_utc", "")))}</span></div>'
+        f'<div style="font-size:11.5px;color:#334155;">Status: <code>{html.escape(str(alert.get("status", "")))}</code> '
+        f'&middot; Max PSI: <code>{float(alert.get("max_psi", 0.0)):.3f}</code></div>'
+    )
+
+
 def build_ml_monitoring_tab() -> dict[str, Any]:
     """Build Page 7: W&B MLOps & Monitor Command Center."""
     predictor = MedalPredictor.load_default()
@@ -294,6 +399,36 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
                         csv_btn = gr.DownloadButton("Export Audit CSV", value=str(mon.export_audit_csv()), size="sm", elem_classes=["ml-sec-btn"], scale=0)
                     feed_df = gr.Dataframe(value=mon.get_recent_events_df(50), interactive=False, wrap=True)
 
+            with gr.Tab("Registry, Alerts & Reports"):
+                with gr.Column(elem_classes=["viz-card"]):
+                    report_banner_html = gr.HTML(value=_render_report_banner_html())
+
+                with gr.Column(elem_classes=["viz-card"]):
+                    with gr.Row(elem_classes=["card-header"]):
+                        gr.HTML('<div class="card-title">8-Model W&amp;B Registry Aliases (:production / :rollback / :staging)</div>', elem_classes=["card-title-wrap"])
+                        reg_refresh_btn = gr.Button("Refresh Registry Status", size="sm", elem_classes=["ml-sec-btn"], scale=0)
+                        reg_verify_btn = gr.Button("Verify & Pull :production from W&B", size="sm", elem_classes=["ml-cta-btn"], scale=0)
+                    reg_table_html = gr.HTML(value=_render_registry_table_html(_local_registry_placeholder_rows()))
+                    reg_verify_html = gr.HTML(value='<div class="shap-note">Set <code>WANDB_PULL_MODELS=1</code> before starting <code>app.py</code> to pull all 8 <code>:production</code> bundles directly from W&amp;B Registry at startup.</div>')
+
+                with gr.Row(elem_classes=["ml-grid-6-6"]):
+                    with gr.Column(elem_classes=["viz-card"]):
+                        with gr.Row(elem_classes=["card-header"]):
+                            gr.HTML('<div class="card-title">W&amp;B Alerts (Drift Guardrail)</div>', elem_classes=["card-title-wrap"])
+                            test_alert_btn = gr.Button("Test Drift Alert \u2192 W&B", size="sm", elem_classes=["ml-alert-btn"], scale=0)
+                        alert_status_html = gr.HTML(value=_render_last_alert_html(kpi.get("last_alert")))
+                        gr.HTML('<div class="shap-note">Automatic <code>wandb.alert</code> fires whenever a flush detects PSI &ge; 0.25 (<code>Drift Alert</code>), deduplicated with a 15-minute cooldown.</div>')
+                    with gr.Column(elem_classes=["viz-card"]):
+                        gr.HTML('<div class="card-title">Continuous Training (CT) &amp; Rollback CLI</div>')
+                        gr.HTML(
+                            '<div style="font-size:11.5px;color:#334155;line-height:1.55;">'
+                            '<div><strong>1. Check Registry:</strong> <code>python scripts/manage_registry_promotion.py inventory</code></div>'
+                            '<div><strong>2. Run CT Gate Demo:</strong> <code>python scripts/auto_retrain_pipeline.py --demo-challenger</code></div>'
+                            '<div><strong>3. Instant Rollback:</strong> <code>python scripts/manage_registry_promotion.py rollback --task task1</code></div>'
+                            '<div><strong>4. Pull on Boot:</strong> <code>WANDB_PULL_MODELS=1 python app.py</code></div>'
+                            '</div>'
+                        )
+
     def _refresh_all(feat_name: str):
         k = mon.get_kpi_summary(predictor.train_feature_stats)
         evs = mon.get_events()
@@ -329,12 +464,35 @@ def build_ml_monitoring_tab() -> dict[str, Any]:
         out[-1] = f'<span class="{pill}">{html.escape(msg)}</span>'
         return out
 
+    def _refresh_registry():
+        return _render_registry_table_html(list_registry_inventory()), _render_report_banner_html()
+
+    def _verify_pull_registry():
+        res = pull_production_models_from_registry(verify_only=True)
+        ok_n = sum(1 for r in res if r.get("verified"))
+        lines = " &middot; ".join(
+            f"<code>{html.escape(r['task_key'])}={html.escape(str(r.get('version', 'err')))}</code> ({r.get('size_kb', 0):.0f} KB)"
+            if r.get("verified") else f"<code>{html.escape(r['task_key'])}=ERR</code>"
+            for r in res
+        )
+        pill = "status-pill-ok" if ok_n == len(res) else "status-pill-warn"
+        return f'<span class="{pill}">Verified {ok_n}/{len(res)} :production artifacts from W&amp;B</span> <div style="font-size:11px;color:#475569;margin-top:6px;">{lines}</div>'
+
+    def _fire_test_alert():
+        mon.flush_now(predictor.train_feature_stats)
+        drift = mon.compute_drift_report(predictor.train_feature_stats)
+        res = mon.evaluate_and_send_alerts(drift, error_count=0, force=True)
+        return _render_last_alert_html(res)
+
     mon_outs = [mlops_kpi_html, lineage_html, psi_plot, dist_plot, shift_plot, feed_df, csv_btn, mon_status]
     ref_btn.click(fn=_refresh_all, inputs=[feat_dd], outputs=mon_outs)
     burst_btn.click(fn=_trigger_burst, inputs=[feat_dd], outputs=mon_outs)
     reset_btn.click(fn=_reset_demo, inputs=[feat_dd], outputs=mon_outs)
     flush_btn.click(fn=_flush, inputs=[feat_dd], outputs=mon_outs)
     feed_refresh_btn.click(fn=_refresh_all, inputs=[feat_dd], outputs=mon_outs)
+    reg_refresh_btn.click(fn=_refresh_registry, inputs=[], outputs=[reg_table_html, report_banner_html])
+    reg_verify_btn.click(fn=_verify_pull_registry, inputs=[], outputs=[reg_verify_html])
+    test_alert_btn.click(fn=_fire_test_alert, inputs=[], outputs=[alert_status_html])
     feat_dd.change(
         fn=lambda fn: plot_feature_distribution_overlay(fn, mon.get_events(), predictor.train_feature_stats),
         inputs=[feat_dd], outputs=[dist_plot], show_progress="hidden",

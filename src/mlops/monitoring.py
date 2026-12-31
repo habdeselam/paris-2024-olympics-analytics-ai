@@ -7,6 +7,7 @@ import json
 import os
 import queue
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -173,6 +174,8 @@ class LiveInferenceMonitor:
         self._worker: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._step_counter: int = 0
+        self._last_alert: dict[str, Any] | None = None
+        self._last_alert_ts: float = 0.0
 
         LOGS_DIR.mkdir(parents=True, exist_ok=True)
         self._load_existing_logs()
@@ -211,7 +214,11 @@ class LiveInferenceMonitor:
         try:
             import wandb
 
-            from src.mlops.wandb_registry import resolve_artifact_ref
+            from src.mlops.wandb_registry import (
+                PRODUCTION_MODEL_SPECS,
+                configure_wandb_metrics,
+                resolve_artifact_ref,
+            )
 
             date_str = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d")
             run_name = f"gradio-live-monitor-{date_str}"
@@ -221,18 +228,16 @@ class LiveInferenceMonitor:
                 name=run_name,
                 job_type="live-inference",
                 group="step4-live-monitoring",
-                tags=["step4", "gradio", "monitoring", "drift", "live", "paris-2024"],
-                notes="Live Gradio inference telemetry, latency, PSI drift checks & user feedback stream.",
+                tags=["step4", "gradio", "monitoring", "drift", "alerts", "live", "paris-2024"],
+                notes="Live Gradio inference telemetry, 8-model lineage, PSI drift checks, wandb.alert & feedback stream.",
                 settings=wandb.Settings(init_timeout=20, silent=True),
                 reinit="return_previous",
             )
+            configure_wandb_metrics(self._wandb_run)
             self._wandb_url = str(self._wandb_run.url)
-            # Attach all 3 production model artifacts for end-to-end lineage
-            for art_ref in (
-                "athlete-medal-ensemble:production",
-                "sport-archetype-clusterer:production",
-                "delegation-medal-forecaster:production",
-            ):
+            # Attach ALL 8 production model artifacts for complete end-to-end lineage
+            for spec in PRODUCTION_MODEL_SPECS.values():
+                art_ref = f"{spec['artifact_name']}:production"
                 try:
                     self._wandb_run.use_artifact(resolve_artifact_ref(art_ref), type="model")
                 except Exception:
@@ -374,6 +379,47 @@ class LiveInferenceMonitor:
             pass
         return {"total_feedback": total_fb, "approval_rate": round(acc_rate * 100.0, 1), "feedback_id": fb["feedback_id"]}
 
+    def evaluate_and_send_alerts(
+        self,
+        drift_report: dict[str, Any],
+        error_count: int = 0,
+        force: bool = False,
+        cooldown_seconds: int = 900,
+    ) -> dict[str, Any]:
+        """Fire a deduplicated W&B alert when live PSI hits Drift Alert (or forced test)."""
+        from src.mlops.wandb_registry import send_wandb_alert
+
+        status = str(drift_report.get("overall_status", "Warmup"))
+        now = time.monotonic()
+        if not force and status != "Drift Alert":
+            return {"sent": False, "skipped": True, "reason": f"status_is_{status}", "status": status}
+        if not force and self._last_alert_ts > 0.0 and (now - self._last_alert_ts) < cooldown_seconds:
+            return {"sent": False, "skipped": True, "reason": "cooldown_active", "status": status}
+
+        top_feats = [
+            f"{r['feature']}: PSI={r['psi']:.3f} ({r['status']})"
+            for r in (drift_report.get("features") or [])[:3]
+        ]
+        summary_lines = [
+            f"Overall Drift Status: {status} (max PSI={drift_report.get('max_psi', 0):.3f}, n={drift_report.get('n_queries', 0)} queries, errors={error_count})",
+            "Top Drifted Features: " + ("; ".join(top_feats) if top_feats else "none"),
+            "Recommended Action: run `python scripts/auto_retrain_pipeline.py` to evaluate a fresh challenger.",
+        ]
+        level = "WARN" if status == "Drift Alert" else "INFO"
+        res = send_wandb_alert(
+            self._wandb_run,
+            title="Paris 2024 Olympics — Live PSI Drift Alert",
+            text="\n".join(summary_lines),
+            level=level,
+            wait_duration_minutes=0 if force else 15,
+        )
+        res["status"] = status
+        res["max_psi"] = drift_report.get("max_psi", 0.0)
+        res["top_features"] = top_feats
+        self._last_alert = res
+        self._last_alert_ts = now
+        return res
+
     def _sync_tables_to_wandb(self, train_feature_stats: dict[str, Any] | None = None) -> bool:
         if not self._ensure_wandb_run():
             return False
@@ -383,6 +429,8 @@ class LiveInferenceMonitor:
             with self._lock:
                 events_snap = list(self._events[-200:])
                 fb_snap = list(self._feedback[-200:])
+                step_val = self._step_counter
+                err_count = sum(1 for e in events_snap if e.get("error"))
 
             pred_table = wandb.Table(
                 columns=["event_id", "timestamp_utc", "task", "model_version", "profile_summary", "prediction", "conformal", "latency_ms", "feedback", "error"]
@@ -401,7 +449,10 @@ class LiveInferenceMonitor:
                     ev.get("error", ""),
                 )
 
-            payload: dict[str, Any] = {"monitoring/live_predictions_log": pred_table}
+            payload: dict[str, Any] = {
+                "monitor/step": step_val,
+                "monitoring/live_predictions_log": pred_table,
+            }
 
             if fb_snap:
                 fb_table = wandb.Table(columns=["feedback_id", "event_id", "timestamp_utc", "rating", "note"])
@@ -409,6 +460,7 @@ class LiveInferenceMonitor:
                     fb_table.add_data(f["feedback_id"], f["event_id"], f["timestamp_utc"], f["rating"], f["note"])
                 payload["monitoring/user_feedback_log"] = fb_table
 
+            drift: dict[str, Any] | None = None
             if train_feature_stats:
                 drift = self.compute_drift_report(train_feature_stats)
                 d_table = wandb.Table(columns=["feature", "kind", "n_obs", "psi", "ks_stat", "ks_pvalue", "status"])
@@ -419,6 +471,8 @@ class LiveInferenceMonitor:
                 payload["drift/mean_psi"] = drift["mean_psi"]
 
             self._wandb_run.log(payload)
+            if drift is not None:
+                self.evaluate_and_send_alerts(drift, error_count=err_count, force=False)
             with self._lock:
                 for ev in self._events:
                     ev["wandb_synced"] = True
@@ -523,6 +577,7 @@ class LiveInferenceMonitor:
             "sync_mode": self._sync_mode,
             "wandb_url": self._wandb_url,
             "unsynced_count": self._unsynced_count,
+            "last_alert": self._last_alert,
             "drift_report": drift,
         }
 

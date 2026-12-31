@@ -11,5 +11,6 @@ matplotlib
 shap
 gradio
 wandb
+wandb-workspaces
 python-dotenv
 jupyter
