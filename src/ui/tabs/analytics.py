@@ -62,7 +62,7 @@ from src.ui.components import (
     render_active_filter_chips_html,
     render_kpi_cards_html,
 )
-from src.ui.theme import build_sidebar_brand_html, build_sidebar_footer_html
+from src.ui.theme import build_sidebar_brand_html
 
 NAV_PAGES: list[dict[str, Any]] = [
     {"id": "analytics_overview", "section": "Analytics", "label": "Overview", "title": "Overview", "show_filters": True, "status_note": "Live", "bullets": []},
@@ -270,8 +270,6 @@ def build_vertical_navbar() -> dict[str, gr.Button]:
             elem_classes=["nav-btn"],
         )
 
-    with gr.Column(elem_classes=["nav-guide-wrap"]):
-        gr.HTML(value=build_sidebar_footer_html())
     return buttons
 
 

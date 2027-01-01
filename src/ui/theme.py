@@ -153,39 +153,6 @@ def build_sidebar_brand_html() -> str:
     """
 
 
-def build_sidebar_footer_html() -> str:
-    """Structured data & reading guide inset card anchored to bottom of sidebar."""
-    return """
-    <div class="nav-guide">
-        <div class="nav-guide-title">Data &amp; Reading Guide</div>
-        <div class="nav-guide-row">
-            <span class="nav-guide-key">Athletes</span>
-            <span class="nav-guide-val">11,113</span>
-        </div>
-        <div class="nav-guide-row">
-            <span class="nav-guide-key">Medals</span>
-            <span class="nav-guide-val">1,044</span>
-        </div>
-        <div class="nav-guide-row">
-            <span class="nav-guide-key">Stage results</span>
-            <span class="nav-guide-val">21,316</span>
-        </div>
-        <div class="nav-guide-row">
-            <span class="nav-guide-key">Grain</span>
-            <span class="nav-guide-val">Event-level</span>
-        </div>
-        <div class="nav-guide-row">
-            <span class="nav-guide-key">ML Suite</span>
-            <span class="nav-guide-val">8 Models</span>
-        </div>
-        <div class="nav-guide-row">
-            <span class="nav-guide-key">W&amp;B</span>
-            <span class="nav-guide-val"><code>v3-suite</code></span>
-        </div>
-    </div>
-    """
-
-
 def build_page_header_html(title: str, scope_label: str = "") -> str:
     """Single-line editorial page title with optional scope pill."""
     safe_title = html.escape(title)
