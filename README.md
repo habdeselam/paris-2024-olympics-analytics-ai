@@ -1,16 +1,3 @@
----
-title: Paris 2024 Olympics Analytics & AI Studio
-emoji: 🏅
-colorFrom: blue
-colorTo: yellow
-sdk: gradio
-sdk_version: 6.34.0
-python_version: "3.13"
-app_file: app.py
-short_description: Paris 2024 analytics, 8-model AI studio & W&B MLOps
-pinned: false
----
-
 # Paris 2024 Olympics — Analytics, 8-Model AI Studio & W&B MLOps
 
 [![Live App (Render)](https://img.shields.io/badge/Live_App-Render-0F766E)](https://paris-2024-olympics-analytics-ai.onrender.com)
