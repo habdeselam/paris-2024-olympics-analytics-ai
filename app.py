@@ -337,12 +337,47 @@ demo = build_app()
 gc.collect()
 
 
-if __name__ == "__main__":
-    _default_host = "0.0.0.0" if (os.getenv("SPACE_ID") or os.getenv("RENDER")) else "127.0.0.1"
-    _port = int(os.getenv("PORT") or os.getenv("GRADIO_SERVER_PORT") or "7860")
-    demo.launch(
-        server_name=os.getenv("GRADIO_SERVER_NAME", _default_host),
-        server_port=_port,
+def _create_render_fastapi_app(host: str, port: int):
+    """Mount Gradio Blocks onto FastAPI with /healthz for Render Docker deployments."""
+    from fastapi import FastAPI
+
+    fastapi_app = FastAPI()
+
+    @fastapi_app.get("/healthz")
+    def _healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return gr.mount_gradio_app(
+        fastapi_app,
+        demo,
+        path="/",
+        server_name=host,
+        server_port=port,
         theme=build_gradio_theme(),
         css=CUSTOM_CSS,
+        ssr_mode=False,
     )
+
+
+if __name__ == "__main__":
+    _is_render = os.getenv("RENDER", "").strip().lower() in ("1", "true", "yes")
+    _default_host = "0.0.0.0" if (os.getenv("SPACE_ID") or _is_render) else "127.0.0.1"
+    _host = os.getenv("GRADIO_SERVER_NAME", _default_host)
+    _port = int(os.getenv("PORT") or os.getenv("GRADIO_SERVER_PORT") or "7860")
+    if _is_render:
+        import uvicorn
+
+        print(f"* Serving Gradio via FastAPI/Uvicorn on http://{_host}:{_port} (health: /healthz)", flush=True)
+        uvicorn.run(
+            _create_render_fastapi_app(_host, _port),
+            host=_host,
+            port=_port,
+            log_level="info",
+        )
+    else:
+        demo.launch(
+            server_name=_host,
+            server_port=_port,
+            theme=build_gradio_theme(),
+            css=CUSTOM_CSS,
+        )
