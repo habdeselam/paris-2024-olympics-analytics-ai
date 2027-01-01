@@ -336,8 +336,9 @@ demo = build_app()
 
 
 if __name__ == "__main__":
+    _default_host = "0.0.0.0" if os.getenv("SPACE_ID") else "127.0.0.1"
     demo.launch(
-        server_name=os.getenv("GRADIO_SERVER_NAME", "127.0.0.1"),
+        server_name=os.getenv("GRADIO_SERVER_NAME", _default_host),
         server_port=int(os.getenv("GRADIO_SERVER_PORT", "7860")),
         theme=build_gradio_theme(),
         css=CUSTOM_CSS,

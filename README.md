@@ -1,3 +1,16 @@
+---
+title: Paris 2024 Olympics Analytics & AI Studio
+emoji: 🏅
+colorFrom: blue
+colorTo: yellow
+sdk: gradio
+sdk_version: 6.34.0
+python_version: "3.13"
+app_file: app.py
+short_description: Paris 2024 analytics, 8-model AI studio & W&B MLOps
+pinned: false
+---
+
 # Paris 2024 Olympics — Analytics, Multi-Task AI Studio & W&B MLOps
 
 End-to-end **Paris 2024 Olympic Summer Games** executive analytics, 3-model predictive AI studio, and **Weights & Biases (W&B)** MLOps platform built with **Gradio 6**.
@@ -132,11 +145,13 @@ python -m unittest discover -s tests -v
 
 ### Deploying to Hugging Face Spaces (1-Click)
 
-1. Create a new **Gradio** Space on Hugging Face.
-2. Push this repository (all 3 `.joblib` bundles total **2.77 MB** — no LFS required!).
-3. Add `WANDB_API_KEY`, `WANDB_ENTITY`, and `WANDB_PROJECT` under **Settings → Repository secrets**.
-4. Set Space environment variables `GRADIO_SERVER_NAME=0.0.0.0` and `GRADIO_SERVER_PORT=7860`.
-5. Wait for build — all 7 pages (5 Analytics + AI Predictor Studio + W&B MLOps Monitor) boot ready.
+1. Log in locally with a **Write** Hugging Face token (`python -c "from huggingface_hub import login; login()"`).
+2. Run `python scripts/deploy_hf_space.py` (use `--dry-run` to inspect staged files first).
+   - Creates/updates the public **Gradio 6.34.0 (Python 3.13)** Space `paris-2024-olympics-analytics-ai`.
+   - Uploads only the clean allowlisted app bundle (all 8 `.joblib` bundles total ~9.1 MB, largest 3.5 MB — no LFS required).
+   - Syncs `GRADIO_SERVER_NAME=0.0.0.0`, `GRADIO_SERVER_PORT=7860`, `WANDB_ENTITY`, `WANDB_PROJECT`, and `WANDB_API_KEY` (as a Space secret from `.env`).
+   - Polls Space runtime until `RUNNING`.
+3. All 7 pages (5 Analytics + AI Predictor Studio + W&B MLOps Monitor) boot ready.
 
 ## Demo Script
 
