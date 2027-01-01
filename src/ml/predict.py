@@ -51,6 +51,8 @@ def _confidence_tier(prob: float) -> str:
 class MedalPredictor:
     """Thread-safe inference wrapper holding calibrated pipeline/ensemble, conformal & SHAP."""
 
+    _default_cache: dict[str, "MedalPredictor"] = {}
+
     def __init__(self, bundle: dict[str, Any], source_ref: str = "local") -> None:
         self.bundle = bundle
         self.source_ref = source_ref
@@ -118,9 +120,14 @@ class MedalPredictor:
         bundle_path: Path = DEFAULT_LOCAL_BUNDLE,
         wandb_ref: str = "athlete-medal-ensemble:production",
     ) -> "MedalPredictor":
-        if Path(bundle_path).exists():
-            return cls.from_local(bundle_path)
-        return cls.from_wandb(wandb_ref)
+        path = Path(bundle_path)
+        cache_key = str(path.resolve()) if path.exists() else f"wandb:{wandb_ref}"
+        cached = cls._default_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        inst = cls.from_local(path) if path.exists() else cls.from_wandb(wandb_ref)
+        cls._default_cache[cache_key] = inst
+        return inst
 
     def _member_probas_and_band(self, X_df: pd.DataFrame, cal_prob: float) -> tuple[dict[str, float], list[float]]:
         if self.is_ensemble:

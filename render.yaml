@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: paris-2024-olympics-analytics-ai
+    runtime: docker
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /
+    envVars:
+      - key: RENDER
+        value: "true"
+      - key: GRADIO_SERVER_NAME
+        value: "0.0.0.0"
+      - key: WANDB_PROJECT
+        value: "paris-2024-olympics-analytics-ai"
+      - key: WANDB_ENTITY
+        value: "habdeselam-cole-sup-rieure-en-informatique-sidi-bel-abbes"
+      - key: WANDB_API_KEY
+        sync: false

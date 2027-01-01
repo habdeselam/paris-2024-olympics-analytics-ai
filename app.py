@@ -1,5 +1,6 @@
 """Gradio entry point — Executive Power BI Paris 2024 dashboard + Simple Predict & Analyst Lab."""
 
+import gc
 import html
 import os
 
@@ -333,13 +334,15 @@ if os.getenv("WANDB_PULL_MODELS", "0").strip() == "1":
 
 
 demo = build_app()
+gc.collect()
 
 
 if __name__ == "__main__":
-    _default_host = "0.0.0.0" if os.getenv("SPACE_ID") else "127.0.0.1"
+    _default_host = "0.0.0.0" if (os.getenv("SPACE_ID") or os.getenv("RENDER")) else "127.0.0.1"
+    _port = int(os.getenv("PORT") or os.getenv("GRADIO_SERVER_PORT") or "7860")
     demo.launch(
         server_name=os.getenv("GRADIO_SERVER_NAME", _default_host),
-        server_port=int(os.getenv("GRADIO_SERVER_PORT", "7860")),
+        server_port=_port,
         theme=build_gradio_theme(),
         css=CUSTOM_CSS,
     )
