@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,8 @@ from typing import Any
 import wandb
 
 from src.config import ROOT_DIR, WANDB_ENTITY, WANDB_PROJECT
+
+_SAFE_ALIAS_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 PRODUCTION_MODEL_SPECS: dict[str, dict[str, Any]] = {
     "task1": {
@@ -699,6 +702,9 @@ def pull_production_models_from_registry(
     verify_only: bool = False,
 ) -> list[dict[str, Any]]:
     """Download and verify :production model bundles from W&B with safe atomic placement."""
+    clean_alias = require_non_empty(alias, "alias")
+    if not _SAFE_ALIAS_RE.fullmatch(clean_alias):
+        raise ValueError(f"Invalid W&B artifact alias '{clean_alias}'.")
     target_models = Path(models_dir) if models_dir else (ROOT_DIR / "models")
     cache_root = target_models / ".wandb_pull_cache"
     cache_root.mkdir(parents=True, exist_ok=True)
@@ -708,14 +714,16 @@ def pull_production_models_from_registry(
     results: list[dict[str, Any]] = []
     for task_key in keys:
         spec = _get_task_spec(task_key)
-        ref = resolve_artifact_ref(f"{spec['artifact_name']}:{alias}")
-        stage_dir = cache_root / f"{task_key}_{alias}"
+        ref = resolve_artifact_ref(f"{spec['artifact_name']}:{clean_alias}")
+        stage_dir = cache_root / f"{task_key}_{clean_alias}"
         try:
             art = api.artifact(ref, type="model")
-            downloaded_dir = Path(art.download(root=str(stage_dir)))
-            expected_file = downloaded_dir / spec["filename"]
+            downloaded_dir = Path(art.download(root=str(stage_dir))).resolve()
+            expected_file = (downloaded_dir / spec["filename"]).resolve()
+            if not expected_file.is_relative_to(downloaded_dir):
+                raise ValueError(f"Refusing path outside artifact directory for '{spec['filename']}'.")
             if not expected_file.exists():
-                candidates = list(downloaded_dir.glob("*.joblib"))
+                candidates = [c.resolve() for c in downloaded_dir.glob("*.joblib") if c.resolve().is_relative_to(downloaded_dir)]
                 if not candidates:
                     raise FileNotFoundError(f"Expected '{spec['filename']}' missing inside artifact {ref}.")
                 expected_file = candidates[0]

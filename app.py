@@ -338,10 +338,22 @@ gc.collect()
 
 
 def _create_render_fastapi_app(host: str, port: int):
-    """Mount Gradio Blocks onto FastAPI with /healthz for Render Docker deployments."""
+    """Mount Gradio Blocks onto FastAPI with /healthz and security headers for Render Docker deployments."""
     from fastapi import FastAPI
 
     fastapi_app = FastAPI()
+
+    @fastapi_app.middleware("http")
+    async def _security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "frame-ancestors 'self' https://huggingface.co https://*.hf.space",
+        )
+        return response
 
     @fastapi_app.get("/healthz")
     def _healthz() -> dict[str, str]:

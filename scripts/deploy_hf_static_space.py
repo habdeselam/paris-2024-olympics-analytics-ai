@@ -180,7 +180,7 @@ def _build_index_html(backend_url: str) -> str:
     </div>
     <h1>Waking up Paris 2024 Analytics &amp; AI Engine&hellip;</h1>
     <p>First cold start after 15 minutes of inactivity on Render Free Docker takes about 45&ndash;60 seconds. Once awake, all 7 pages run interactively right here.</p>
-    <a class="btn" href="{safe_url}" target="_blank" rel="noopener">Open App Directly &nearr;</a>
+    <a class="btn" href="{safe_url}" target="_blank" rel="noopener noreferrer">Open App Directly &nearr;</a>
   </div>
   <iframe
     id="app-frame"
@@ -189,7 +189,7 @@ def _build_index_html(backend_url: str) -> str:
     allow="clipboard-read; clipboard-write"
     loading="eager"
   ></iframe>
-  <a class="fab" href="{safe_url}" target="_blank" rel="noopener">Open Fullscreen &nearr;</a>
+  <a class="fab" href="{safe_url}" target="_blank" rel="noopener noreferrer">Open Fullscreen &nearr;</a>
   <script>
     const frame = document.getElementById("app-frame");
     const loader = document.getElementById("loader");
@@ -297,8 +297,8 @@ def _build_index_html(backend_url: str) -> str:
       <code>deploy_hf_static_space.py --backend-url &lt;URL&gt;</code>.
     </div>
     <div class="links">
-      <a class="btn primary" href="{safe_gh}" target="_blank" rel="noopener">GitHub Repository &nearr;</a>
-      <a class="btn" href="{safe_wb}" target="_blank" rel="noopener">W&amp;B Project &nearr;</a>
+      <a class="btn primary" href="{safe_gh}" target="_blank" rel="noopener noreferrer">GitHub Repository &nearr;</a>
+      <a class="btn" href="{safe_wb}" target="_blank" rel="noopener noreferrer">W&amp;B Project &nearr;</a>
     </div>
   </main>
 </body>
@@ -353,10 +353,19 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    from urllib.parse import urlparse
+
     args = parse_args()
     backend_url = args.backend_url.strip().rstrip("/")
-    if backend_url and not backend_url.startswith(("https://", "http://")):
-        raise ValueError(f"--backend-url must start with https:// or http:// (got: {backend_url!r})")
+    if backend_url:
+        if any(ch.isspace() or ord(ch) < 32 for ch in backend_url):
+            raise ValueError(f"--backend-url contains invalid control or whitespace characters: {backend_url!r}")
+        parsed = urlparse(backend_url)
+        is_local_http = parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1")
+        if not parsed.netloc or (parsed.scheme != "https" and not is_local_http):
+            raise ValueError(
+                f"--backend-url must use https:// (or http://localhost / http://127.0.0.1 for local testing), got: {backend_url!r}"
+            )
 
     with tempfile.TemporaryDirectory(prefix="hf_static_space_") as tmp:
         stage_dir = Path(tmp)

@@ -142,10 +142,12 @@ NLP_PRESETS: list[dict[str, Any]] = [
 
 _WS_RE = re.compile(r"\s+")
 _QUOTE_META_RE = re.compile(r"\([^)]*\d{4}[^)]*\)")
+MAX_BIO_CHARS = 4000
 
 
 def _clean_bio_text(raw: str) -> str:
-    txt = _QUOTE_META_RE.sub(" ", str(raw or ""))
+    txt = str(raw or "")[:MAX_BIO_CHARS]
+    txt = _QUOTE_META_RE.sub(" ", txt)
     txt = txt.replace("\n", " ").replace("\r", " ")
     return _WS_RE.sub(" ", txt).strip()
 

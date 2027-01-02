@@ -674,5 +674,86 @@ class TestWandbMLOpsExtensions(unittest.TestCase):
                 tmp_log.unlink()
 
 
+class TestSecurityHardening(unittest.TestCase):
+    def test_csv_formula_injection_sanitized(self):
+        import csv
+        from src.mlops.monitoring import _sanitize_csv_cell
+        import src.mlops.monitoring as mon_mod
+
+        self.assertEqual(_sanitize_csv_cell("=CMD|' /C calc'!A0"), "'=CMD|' /C calc'!A0")
+        self.assertEqual(_sanitize_csv_cell("  +1+1"), "'  +1+1")
+        self.assertEqual(_sanitize_csv_cell("@SUM(A1:A2)"), "'@SUM(A1:A2)")
+        self.assertEqual(_sanitize_csv_cell(-0.25), -0.25)
+        self.assertEqual(_sanitize_csv_cell("Normal Athlete"), "Normal Athlete")
+
+        orig_log = mon_mod.INFERENCE_LOG_PATH
+        tmp_log = ROOT_DIR / "logs" / "_test_sec_inf.jsonl"
+        tmp_csv = ROOT_DIR / "logs" / "_test_sec_audit.csv"
+        try:
+            mon_mod.INFERENCE_LOG_PATH = tmp_log
+            mon = LiveInferenceMonitor(max_memory=10, flush_every=999)
+            mon._events.clear()
+            mon._ensure_wandb_run = lambda: False
+            mon.log_prediction("predictor", "=HYPERLINK(\"http://evil\")", 0.5, "Uncertain", 5.0, {})
+            mon.export_audit_csv(tmp_csv)
+            with tmp_csv.open("r", encoding="utf-8", newline="") as fh:
+                rows = list(csv.DictReader(fh))
+            self.assertEqual(len(rows), 1)
+            self.assertTrue(rows[0]["profile_summary"].startswith("'="))
+            mon.shutdown()
+        finally:
+            mon_mod.INFERENCE_LOG_PATH = orig_log
+            for p in (tmp_log, tmp_csv):
+                if p.exists():
+                    p.unlink()
+
+    def test_jsonl_rotation_bounds_disk_usage(self):
+        import src.mlops.monitoring as mon_mod
+
+        orig_log = mon_mod.INFERENCE_LOG_PATH
+        orig_max = mon_mod.MAX_JSONL_LINES
+        orig_keep = mon_mod.KEEP_JSONL_LINES
+        tmp_log = ROOT_DIR / "logs" / "_test_rot.jsonl"
+        try:
+            mon_mod.INFERENCE_LOG_PATH = tmp_log
+            mon_mod.MAX_JSONL_LINES = 10
+            mon_mod.KEEP_JSONL_LINES = 5
+            mon = LiveInferenceMonitor(max_memory=20, flush_every=999)
+            mon._events.clear()
+            mon._ensure_wandb_run = lambda: False
+            for i in range(15):
+                mon.log_prediction("predictor", f"row-{i}", 0.2, "Low", 1.0, {})
+            lines = tmp_log.read_text(encoding="utf-8").splitlines()
+            self.assertLessEqual(len(lines), 10)
+            mon.shutdown()
+        finally:
+            mon_mod.INFERENCE_LOG_PATH = orig_log
+            mon_mod.MAX_JSONL_LINES = orig_max
+            mon_mod.KEEP_JSONL_LINES = orig_keep
+            if tmp_log.exists():
+                tmp_log.unlink()
+
+    def test_wandb_pull_rejects_traversal_alias(self):
+        from src.mlops.wandb_registry import pull_production_models_from_registry
+
+        with self.assertRaises(ValueError):
+            pull_production_models_from_registry(alias="../evil", verify_only=True)
+        with self.assertRaises(ValueError):
+            pull_production_models_from_registry(alias="prod/../../x", verify_only=True)
+
+    def test_bio_text_length_capped(self):
+        from src.ml.sport_nlp import MAX_BIO_CHARS, _clean_bio_text
+
+        cleaned = _clean_bio_text("a" * (MAX_BIO_CHARS + 5000))
+        self.assertLessEqual(len(cleaned), MAX_BIO_CHARS)
+
+    def test_safe_https_url_blocks_javascript(self):
+        from src.ui.tabs.monitoring import _safe_https_url
+
+        self.assertEqual(_safe_https_url("javascript:alert(1)"), "#")
+        self.assertEqual(_safe_https_url("http://insecure.example"), "#")
+        self.assertEqual(_safe_https_url("https://wandb.ai/org/proj"), "https://wandb.ai/org/proj")
+
+
 if __name__ == "__main__":
     unittest.main()

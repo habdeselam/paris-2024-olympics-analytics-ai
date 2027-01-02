@@ -24,7 +24,13 @@ COPY data/processed/parquet ./data/processed/parquet
 COPY data/external ./data/external
 COPY models ./models
 
-RUN mkdir -p logs
+RUN useradd --create-home --shell /usr/sbin/nologin appuser \
+    && mkdir -p logs \
+    && chown -R appuser:appuser /app/logs
+USER appuser
 EXPOSE 10000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD python -c "import os, urllib.request; p = os.getenv('PORT', '10000'); urllib.request.urlopen(f'http://127.0.0.1:{p}/healthz', timeout=4).read()" || exit 1
 
 CMD ["python", "-u", "app.py"]

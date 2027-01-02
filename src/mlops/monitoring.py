@@ -23,6 +23,20 @@ from src.ui.chart_theme import PLOTLY_FONT_FAMILY, apply_editorial_layout
 LOGS_DIR = ROOT_DIR / "logs"
 INFERENCE_LOG_PATH = LOGS_DIR / "inference_events.jsonl"
 FEEDBACK_LOG_PATH = LOGS_DIR / "feedback_events.jsonl"
+MAX_JSONL_BYTES = 2 * 1024 * 1024
+MAX_JSONL_LINES = 2000
+KEEP_JSONL_LINES = 1000
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: Any) -> Any:
+    """Neutralize spreadsheet formula injection (CWE-1236) on string cells."""
+    if not isinstance(value, str):
+        return value
+    stripped = value.lstrip(" ")
+    if stripped.startswith(_CSV_FORMULA_PREFIXES) or value.startswith(_CSV_FORMULA_PREFIXES):
+        return "'" + value
+    return value
 
 DRIFT_NUMERIC_FEATURES: tuple[str, ...] = (
     "age",
@@ -202,8 +216,21 @@ class LiveInferenceMonitor:
             LOGS_DIR.mkdir(parents=True, exist_ok=True)
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(payload, default=str) + "\n")
+            should_rotate = path.stat().st_size > MAX_JSONL_BYTES
+            if not should_rotate:
+                with path.open("rb") as fh:
+                    should_rotate = sum(1 for _ in fh) > MAX_JSONL_LINES
+            if should_rotate:
+                self._rotate_jsonl(path)
         except Exception:
             pass
+
+    def _rotate_jsonl(self, path: Path) -> None:
+        lines = path.read_text(encoding="utf-8").splitlines()
+        trimmed = lines[-KEEP_JSONL_LINES:]
+        tmp_path = path.with_suffix(path.suffix + ".tmp")
+        tmp_path.write_text("\n".join(trimmed) + ("\n" if trimmed else ""), encoding="utf-8")
+        os.replace(tmp_path, path)
 
     def _ensure_wandb_run(self) -> bool:
         if self._wandb_run is not None:
@@ -664,7 +691,7 @@ class LiveInferenceMonitor:
             )
             writer.writeheader()
             for e in events:
-                writer.writerow({k: e.get(k, "") for k in writer.fieldnames})
+                writer.writerow({k: _sanitize_csv_cell(e.get(k, "")) for k in writer.fieldnames})
         return path
 
 

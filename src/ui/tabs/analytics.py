@@ -1050,12 +1050,17 @@ def build_schedule_tab(initial_filtered: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_placeholder_page(page_id: str) -> None:
+    import html as _html
+
     page = NAV_PAGES_BY_ID[page_id]
-    bullets_html = "".join(f"<li style='margin:7px 0; line-height:1.45;'>{item}</li>" for item in page["bullets"])
+    bullets_html = "".join(
+        f"<li style='margin:7px 0; line-height:1.45;'>{_html.escape(str(item), quote=True)}</li>"
+        for item in page["bullets"]
+    )
     gr.HTML(
         f'<div class="viz-card" style="max-width:640px;margin:24px auto;text-align:center;">'
-        f'<div class="status-pill-ok" style="align-self:center;">{page["status_note"]}</div>'
-        f'<h3 style="margin:6px 0 12px 0; color:#0F172A;">Planned: {page["title"]}</h3>'
+        f'<div class="status-pill-ok" style="align-self:center;">{_html.escape(str(page["status_note"]), quote=True)}</div>'
+        f'<h3 style="margin:6px 0 12px 0; color:#0F172A;">Planned: {_html.escape(str(page["title"]), quote=True)}</h3>'
         f'<ul style="display:inline-block;text-align:left;margin:0;padding-left:20px;color:#334155;">{bullets_html}</ul>'
         f"</div>"
     )

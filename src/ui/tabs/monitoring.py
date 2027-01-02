@@ -106,16 +106,18 @@ def _render_lineage_ribbon_html(
     inv_meta: dict[str, Any] | None = None,
     car_meta: dict[str, Any] | None = None,
 ) -> str:
-    base_url = f"https://wandb.ai/{WANDB_ENTITY}/{WANDB_PROJECT}" if WANDB_ENTITY else "https://wandb.ai"
-    t1_url = meta.get("wandb_promotion_run_url") or base_url
-    t2_url = cl_meta.get("wandb_promotion_run_url") or base_url
-    t3_url = dl_meta.get("wandb_promotion_run_url") or base_url
-    t4_url = (adv_meta or {}).get("wandb_promotion_run_url") or base_url
-    t5_url = (mat_meta or {}).get("wandb_promotion_run_url") or base_url
-    t6_url = (nlp_meta or {}).get("wandb_promotion_run_url") or base_url
-    t7_url = (inv_meta or {}).get("wandb_promotion_run_url") or base_url
-    t8_url = (car_meta or {}).get("wandb_promotion_run_url") or base_url
-    mon_url = kpi.get("wandb_url") or base_url
+    base_url = _safe_https_url(
+        f"https://wandb.ai/{WANDB_ENTITY}/{WANDB_PROJECT}" if WANDB_ENTITY else "https://wandb.ai"
+    )
+    t1_url = _safe_https_url(meta.get("wandb_promotion_run_url"), fallback=base_url)
+    t2_url = _safe_https_url((cl_meta or {}).get("wandb_promotion_run_url"), fallback=base_url)
+    t3_url = _safe_https_url((dl_meta or {}).get("wandb_promotion_run_url"), fallback=base_url)
+    t4_url = _safe_https_url((adv_meta or {}).get("wandb_promotion_run_url"), fallback=base_url)
+    t5_url = _safe_https_url((mat_meta or {}).get("wandb_promotion_run_url"), fallback=base_url)
+    t6_url = _safe_https_url((nlp_meta or {}).get("wandb_promotion_run_url"), fallback=base_url)
+    t7_url = _safe_https_url((inv_meta or {}).get("wandb_promotion_run_url"), fallback=base_url)
+    t8_url = _safe_https_url((car_meta or {}).get("wandb_promotion_run_url"), fallback=base_url)
+    mon_url = _safe_https_url(kpi.get("wandb_url"), fallback=base_url)
     return f"""
     <div class="lineage-ribbon">
       <div class="lineage-node">
@@ -128,33 +130,33 @@ def _render_lineage_ribbon_html(
         <div class="lineage-step">2. Dataset Artifact</div>
         <div class="lineage-title">Clean &amp; Enriched</div>
         <div class="lineage-sub">paris-2024-clean-dataset:v3</div>
-        <a class="lineage-link" href="{html.escape(base_url)}" target="_blank" rel="noopener">Open W&amp;B Project &nearr;</a>
+        <a class="lineage-link" href="{html.escape(base_url, quote=True)}" target="_blank" rel="noopener noreferrer">Open W&amp;B Project &nearr;</a>
       </div>
       <div class="lineage-node gold">
         <div class="lineage-step">3. Task 1 Classifier</div>
         <div class="lineage-title">Ensemble v2 + SHAP</div>
         <div class="lineage-sub">athlete-medal-ensemble:prod</div>
-        <a class="lineage-link" href="{html.escape(t1_url)}" target="_blank" rel="noopener">Promotion Run &nearr;</a>
+        <a class="lineage-link" href="{html.escape(t1_url, quote=True)}" target="_blank" rel="noopener noreferrer">Promotion Run &nearr;</a>
       </div>
       <div class="lineage-node">
         <div class="lineage-step">4. Tasks 2&ndash;8 Models</div>
         <div class="lineage-title">Full 8-Model Studio Suite</div>
         <div class="lineage-sub">atlas &middot; deleg &middot; final &middot; h2h &middot; nlp &middot; roi &middot; age</div>
         <div style="display:flex;gap:7px;flex-wrap:wrap;">
-          <a class="lineage-link" href="{html.escape(t2_url)}" target="_blank" rel="noopener">T2&nearr;</a>
-          <a class="lineage-link" href="{html.escape(t3_url)}" target="_blank" rel="noopener">T3&nearr;</a>
-          <a class="lineage-link" href="{html.escape(t4_url)}" target="_blank" rel="noopener">T4&nearr;</a>
-          <a class="lineage-link" href="{html.escape(t5_url)}" target="_blank" rel="noopener">T5&nearr;</a>
-          <a class="lineage-link" href="{html.escape(t6_url)}" target="_blank" rel="noopener">T6&nearr;</a>
-          <a class="lineage-link" href="{html.escape(t7_url)}" target="_blank" rel="noopener">T7&nearr;</a>
-          <a class="lineage-link" href="{html.escape(t8_url)}" target="_blank" rel="noopener">T8&nearr;</a>
+          <a class="lineage-link" href="{html.escape(t2_url, quote=True)}" target="_blank" rel="noopener noreferrer">T2&nearr;</a>
+          <a class="lineage-link" href="{html.escape(t3_url, quote=True)}" target="_blank" rel="noopener noreferrer">T3&nearr;</a>
+          <a class="lineage-link" href="{html.escape(t4_url, quote=True)}" target="_blank" rel="noopener noreferrer">T4&nearr;</a>
+          <a class="lineage-link" href="{html.escape(t5_url, quote=True)}" target="_blank" rel="noopener noreferrer">T5&nearr;</a>
+          <a class="lineage-link" href="{html.escape(t6_url, quote=True)}" target="_blank" rel="noopener noreferrer">T6&nearr;</a>
+          <a class="lineage-link" href="{html.escape(t7_url, quote=True)}" target="_blank" rel="noopener noreferrer">T7&nearr;</a>
+          <a class="lineage-link" href="{html.escape(t8_url, quote=True)}" target="_blank" rel="noopener noreferrer">T8&nearr;</a>
         </div>
       </div>
       <div class="lineage-node gold">
         <div class="lineage-step">5. Live Monitor</div>
         <div class="lineage-title">PSI Drift &amp; Feedback</div>
         <div class="lineage-sub">gradio-live-monitor</div>
-        <a class="lineage-link" href="{html.escape(mon_url)}" target="_blank" rel="noopener">Live Telemetry &nearr;</a>
+        <a class="lineage-link" href="{html.escape(mon_url, quote=True)}" target="_blank" rel="noopener noreferrer">Live Telemetry &nearr;</a>
       </div>
     </div>
     """
@@ -183,21 +185,41 @@ def _render_shap_global_card_html() -> str:
     )
 
 
+def _safe_https_url(url: str | None, fallback: str = "#") -> str:
+    """Allow only https:// URLs with a non-empty host for external anchor tags."""
+    from urllib.parse import urlparse
+
+    if not isinstance(url, str):
+        return fallback
+    cleaned = url.strip()
+    if not cleaned:
+        return fallback
+    try:
+        parsed = urlparse(cleaned)
+    except ValueError:
+        return fallback
+    if parsed.scheme == "https" and parsed.netloc and not any(ch.isspace() for ch in cleaned):
+        return cleaned
+    return fallback
+
+
 def _render_report_banner_html() -> str:
     rep = _load_json("wandb_report.json")
-    proj_url = f"https://forge.coreweave.com/wandb/{WANDB_ENTITY}/{WANDB_PROJECT}" if WANDB_ENTITY else "https://wandb.ai"
-    rep_url = rep.get("report_url")
+    proj_url = _safe_https_url(
+        f"https://forge.coreweave.com/wandb/{WANDB_ENTITY}/{WANDB_PROJECT}" if WANDB_ENTITY else "https://wandb.ai"
+    )
+    rep_url = _safe_https_url(rep.get("report_url"), fallback="")
     title = html.escape(str(rep.get("title", "Paris 2024 Olympics — Multi-Task ML & MLOps Executive Report")))
     if rep_url:
         cta = (
-            f'<a class="lineage-link" href="{html.escape(str(rep_url))}" target="_blank" rel="noopener" '
+            f'<a class="lineage-link" href="{html.escape(rep_url, quote=True)}" target="_blank" rel="noopener noreferrer" '
             'style="font-weight:700;padding:6px 12px;border:1px solid #0F5C6E;border-radius:6px;text-decoration:none;">'
             'Open Live W&amp;B Report &nearr;</a>'
         )
         sub = f"Saved {html.escape(str(rep.get('created_at_utc', '')))} &middot; Includes learning curves, Bayesian HPO parameter importance, parallel coordinates &amp; 8-model registry governance."
     else:
         cta = (
-            f'<a class="lineage-link" href="{html.escape(proj_url)}" target="_blank" rel="noopener" '
+            f'<a class="lineage-link" href="{html.escape(proj_url, quote=True)}" target="_blank" rel="noopener noreferrer" '
             'style="font-weight:700;padding:6px 12px;border:1px solid #CBD5E1;border-radius:6px;text-decoration:none;">'
             'Open W&amp;B Project &nearr;</a>'
         )
@@ -218,7 +240,7 @@ def _render_registry_table_html(rows: list[dict[str, Any]]) -> str:
     for r in rows:
         mv = r.get("metric_value")
         mv_txt = f"{float(mv):.4f}" if isinstance(mv, (int, float)) else "—"
-        url = html.escape(str(r.get("url", "#")))
+        url = html.escape(_safe_https_url(r.get("url")), quote=True)
         src = html.escape(str(r.get("source", "local")))
         body.append(
             "<tr>"
@@ -229,7 +251,7 @@ def _render_registry_table_html(rows: list[dict[str, Any]]) -> str:
             f"<td class='num'>{html.escape(str(r.get('staging_versions', '—')))}</td>"
             f"<td class='num'><code>{html.escape(str(r.get('metric_key', '')))}</code> = <strong>{mv_txt}</strong></td>"
             f"<td class='num'>{src}</td>"
-            f"<td><a class='lineage-link' href='{url}' target='_blank' rel='noopener'>Open &nearr;</a></td>"
+            f"<td><a class='lineage-link' href='{url}' target='_blank' rel='noopener noreferrer'>Open &nearr;</a></td>"
             "</tr>"
         )
     return (
@@ -272,7 +294,11 @@ def _render_last_alert_html(alert: dict[str, Any] | None) -> str:
         )
     sent = bool(alert.get("sent"))
     pill = "status-pill-ok" if sent else "status-pill-warn"
-    state = f"SENT ({alert.get('level', 'WARN')})" if sent else f"LOCAL ONLY ({html.escape(str(alert.get('reason', 'offline')))})"
+    state = (
+        f"SENT ({html.escape(str(alert.get('level', 'WARN')), quote=True)})"
+        if sent
+        else f"LOCAL ONLY ({html.escape(str(alert.get('reason', 'offline')), quote=True)})"
+    )
     return (
         f'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">'
         f'<span class="{pill}">{state}</span>'
